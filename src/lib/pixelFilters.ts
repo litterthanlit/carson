@@ -15,6 +15,8 @@ import {
   risoInks,
   RgbSplit,
   ScanLines,
+  Screenprint,
+  screenprintPalette,
 } from './printFilters'
 
 type ImageBuffer = {
@@ -41,6 +43,7 @@ export const FX_KINDS = [
   'halftone-dots',
   'risograph',
   'dither',
+  'screenprint',
   'rgb-split',
   'scan-lines',
   'watercolor',
@@ -80,6 +83,7 @@ export const FX_LABELS: Record<FxKind, string> = {
   'halftone-dots': 'Dots',
   risograph: 'Riso',
   dither: 'Dither',
+  screenprint: 'Screenprint',
   'rgb-split': 'RGB split',
   'scan-lines': 'Scan lines',
   watercolor: 'Wash paint',
@@ -113,6 +117,7 @@ export function fxChipLabel(fxKind: string | undefined, params: Record<string, n
   if (fxKind === 'radial-blur' || fxKind === 'zoom-blur') return `${name}·${Math.round(params.amount ?? 40)}`
   if (fxKind === 'risograph') return `${name}·${risoInks(params.inks ?? 0).name}`
   if (fxKind === 'duotone') return `${name}·${duotonePalette(params.palette ?? 0).name}`
+  if (fxKind === 'screenprint') return `${name}·${screenprintPalette(params.palette ?? 0).name}`
   if (fxKind === 'halftone-dots') return `${name}·${Math.round(params.cell ?? 28)}`
   if (fxKind === 'dither') return `${name}·${Math.round(params.scale ?? 8)}`
   if (fxKind === 'rgb-split') return `${name}·${Math.round(params.distance ?? 16)}`
@@ -634,6 +639,17 @@ export function buildFxFilters(kind: FxKind, params: Record<string, number>): Fa
         new BayerDither({
           scale: clampNum(params.scale ?? 8, 0.25, 128),
           threshold: clampNum(params.threshold ?? 50, 0, 100),
+        }),
+      ])
+    case 'screenprint':
+      return markAll([
+        new Screenprint({
+          palette: clampInt(params.palette ?? 0, 0, 99),
+          contrast: clampNum(params.contrast ?? 40, 0, 100),
+          balance: clampNum(params.balance ?? 10, -100, 100),
+          frames: clampInt(params.frames ?? 0, 0, 4),
+          slip: clampNum(params.slip ?? 0, 0, 100),
+          grain: clampNum(params.grain ?? 25, 0, 100),
         }),
       ])
     case 'rgb-split':

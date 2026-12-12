@@ -17,6 +17,9 @@ import {
   RISO_INKS,
   ScanLines,
   scanLinesImageData,
+  Screenprint,
+  SCREENPRINT_PALETTES,
+  screenprintImageData,
 } from './printFilters'
 
 type Buffer = { data: Uint8ClampedArray; width: number; height: number }
@@ -319,6 +322,116 @@ describe('scan lines', () => {
   })
 })
 
+function hexBytes(hex: string) {
+  return hexToRgb(hex).map((value) => Math.round(value * 255))
+}
+
+describe('screenprint', () => {
+  it('maps tones onto 4-ink, narrow-rim, and 3-ink palettes', () => {
+    const pal0 = SCREENPRINT_PALETTES[0]!
+    const ramp = paint(4, 1, (x) => {
+      const v = [20, 95, 155, 230][x]!
+      return [v, v, v, 255]
+    })
+    screenprintImageData(ramp, 0, 0, 0, 0, 0, 0)
+    expect(pixel(ramp, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[0]))
+    expect(pixel(ramp, 1, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[1]))
+    expect(pixel(ramp, 2, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[2]))
+    expect(pixel(ramp, 3, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[3]))
+
+    // Acid Lavender places acid green in a tight upper-mid contour band.
+    const acid = fill(2, 2, [140, 140, 140, 255])
+    screenprintImageData(acid, 1, 0, 0, 0, 0, 0)
+    expect(pixel(acid, 0, 0).slice(0, 3)).toEqual(hexBytes(SCREENPRINT_PALETTES[1]!.inks[2]))
+
+    // Kraft / Orange is a 3-ink palette: highlights remain on ink2.
+    const pal2 = SCREENPRINT_PALETTES[2]!
+    const threeInk = paint(4, 1, (x) => {
+      const v = [20, 128, 220, 255][x]!
+      return [v, v, v, 255]
+    })
+    screenprintImageData(threeInk, 2, 0, 0, 0, 0, 0)
+    expect(pixel(threeInk, 0, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[0]))
+    expect(pixel(threeInk, 1, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[1]))
+    expect(pixel(threeInk, 2, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[2]))
+    expect(pixel(threeInk, 3, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[2]))
+  })
+
+  it('shifts bands with balance and tightens with contrast', () => {
+    const pal0 = SCREENPRINT_PALETTES[0]!
+    const dark = fill(2, 2, [128, 128, 128, 255])
+    screenprintImageData(dark, 0, 0, -80, 0, 0, 0)
+    expect(pixel(dark, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[0]))
+
+    const light = fill(2, 2, [128, 128, 128, 255])
+    screenprintImageData(light, 0, 0, 60, 0, 0, 0)
+    expect(pixel(light, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[3]))
+
+    const highContrast = fill(2, 2, [155, 155, 155, 255])
+    screenprintImageData(highContrast, 0, 100, 0, 0, 0, 0)
+    expect(pixel(highContrast, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[3]))
+  })
+
+  it('renders concentric tonal matte frames while anchoring deep shadows', () => {
+    const acid = SCREENPRINT_PALETTES[1]!
+    const bordered = fill(100, 100, [190, 190, 190, 255])
+    screenprintImageData(bordered, 1, 0, 0, 1, 0, 0)
+    expect(pixel(bordered, 2, 50).slice(0, 3)).toEqual(hexBytes(acid.inks[1]))
+    expect(pixel(bordered, 50, 50).slice(0, 3)).toEqual(hexBytes(acid.inks[3]))
+
+    const shadow = fill(100, 100, [0, 0, 0, 255])
+    screenprintImageData(shadow, 1, 0, 0, 1, 0, 0)
+    expect(pixel(shadow, 2, 50).slice(0, 3)).toEqual(hexBytes(acid.inks[0]))
+
+    const kraft = SCREENPRINT_PALETTES[2]!
+    const nested = fill(100, 100, [210, 210, 210, 255])
+    screenprintImageData(nested, 2, 0, 0, 3, 0, 0)
+    expect(pixel(nested, 1, 50).slice(0, 3)).toEqual(hexBytes(kraft.inks[2]))
+    expect(pixel(nested, 7, 50).slice(0, 3)).toEqual(hexBytes(kraft.inks[1]))
+    expect(pixel(nested, 15, 50).slice(0, 3)).toEqual(hexBytes(kraft.inks[2]))
+    expect(pixel(nested, 22, 50).slice(0, 3)).toEqual(hexBytes(kraft.inks[1]))
+    expect(pixel(nested, 50, 50).slice(0, 3)).toEqual(hexBytes(kraft.inks[2]))
+  })
+
+  it('displaces rows deterministically under slip without opaque-edge notches', () => {
+    const source = paint(80, 80, (x) => [x * 3, x * 3, x * 3, 255])
+    const plain = copy(source)
+    const slippedA = copy(source)
+    const slippedB = copy(source)
+    screenprintImageData(plain, 4, 45, 0, 4, 0, 25)
+    screenprintImageData(slippedA, 4, 45, 0, 4, 80, 25)
+    screenprintImageData(slippedB, 4, 45, 0, 4, 80, 25)
+
+    expect(slippedA.data).toEqual(slippedB.data)
+    expect(slippedA.data).not.toEqual(plain.data)
+    for (let i = 3; i < slippedA.data.length; i += 4) {
+      expect(slippedA.data[i]).toBe(255)
+    }
+  })
+
+  it('keeps transparent areas clear and avoids dark halos during pre-smoothing', () => {
+    const clear = fill(24, 24, [0, 0, 0, 0])
+    screenprintImageData(clear, 0, 45, 0, 4, 100, 100)
+    expect(allTransparent(clear)).toBe(true)
+
+    const pal0 = SCREENPRINT_PALETTES[0]!
+    const card = paint(260, 40, (x, y) =>
+      x >= 80 && x < 180 && y >= 10 && y < 30 ? [255, 255, 255, 255] : [0, 0, 0, 0],
+    )
+    screenprintImageData(card, 0, 45, 0, 3, 0, 0)
+    expect(pixel(card, 10, 20)[3]).toBe(0)
+    expect(pixel(card, 80, 20)).toEqual([...hexBytes(pal0.inks[3]), 255])
+  })
+
+  it('clamps out-of-range palette indices', () => {
+    const a = fill(8, 8, [220, 220, 220, 255])
+    const b = copy(a)
+    screenprintImageData(a, 99, 0, 0, 0, 0, 0)
+    screenprintImageData(b, SCREENPRINT_PALETTES.length - 1, 0, 0, 0, 0, 0)
+    expect(a.data).toEqual(b.data)
+  })
+})
+
 describe('print filter classes', () => {
   it('serialize every param so applied filters rebuild after reload', () => {
     const cases = [
@@ -328,6 +441,10 @@ describe('print filter classes', () => {
       [new BayerDither({ scale: 5, threshold: 60 }), { scale: 5, threshold: 60 }],
       [new RgbSplit({ distance: 12, angle: 90 }), { distance: 12, angle: 90 }],
       [new ScanLines({ spacing: 20, darkness: 40, jitter: 5 }), { spacing: 20, darkness: 40, jitter: 5 }],
+      [
+        new Screenprint({ palette: 1, contrast: 50, balance: -10, frames: 2, slip: 35, grain: 15 }),
+        { palette: 1, contrast: 50, balance: -10, frames: 2, slip: 35, grain: 15 },
+      ],
     ] as const
     for (const [filter, params] of cases) {
       expect(filter.toObject()).toEqual({ type: filter.type, ...params })
@@ -341,6 +458,12 @@ describe('print filter classes', () => {
     const revived = await Revived.fromObject(original.toObject())
     expect(revived).toBeInstanceOf(Risograph)
     expect(revived.toObject()).toEqual(original.toObject())
+
+    const sp = new Screenprint({ palette: 2, contrast: 50, balance: 15, frames: 3, slip: 40, grain: 20 })
+    const RevivedSp = classRegistry.getClass(sp.type) as typeof Screenprint
+    const revivedSp = await RevivedSp.fromObject(sp.toObject())
+    expect(revivedSp).toBeInstanceOf(Screenprint)
+    expect(revivedSp.toObject()).toEqual(sp.toObject())
   })
 
   it('runs the Canvas2D path through applyTo2d', () => {
@@ -348,5 +471,11 @@ describe('print filter classes', () => {
     new Duotone({ palette: 2, contrast: 30 }).applyTo2d({ imageData })
     const red = hexToRgb(DUOTONE_PALETTES[2]!.shadow).map((value) => Math.round(value * 255))
     expect(Array.from(imageData.data.subarray(0, 3))).toEqual(red)
+
+    const spData = fill(8, 8, [0, 0, 0, 255]) as unknown as ImageData
+    new Screenprint({ palette: 1, contrast: 45, balance: 0, frames: 0, slip: 0, grain: 0 }).applyTo2d({
+      imageData: spData,
+    })
+    expect(Array.from(spData.data.subarray(0, 3))).toEqual(hexBytes(SCREENPRINT_PALETTES[1]!.inks[0]))
   })
 })

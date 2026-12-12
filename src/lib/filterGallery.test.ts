@@ -12,7 +12,7 @@ import {
 } from './filterGallery'
 import { PIXEL_PARAMS } from './filterPreview'
 import { FX_KINDS } from './pixelFilters'
-import { DUOTONE_PALETTES, RISO_INKS } from './printFilters'
+import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_FRAME_MODES, SCREENPRINT_PALETTES } from './printFilters'
 
 const PRINT_PROCESS_PRESETS = [
   'halftone-dots',
@@ -21,6 +21,10 @@ const PRINT_PROCESS_PRESETS = [
   'riso-black-red',
   'dither',
   'dither-chunky',
+  'screenprint',
+  'screenprint-frame',
+  'screenprint-nested',
+  'screenprint-slip',
   'duotone-navy',
   'duotone-red',
   'rgb-split',
@@ -155,6 +159,7 @@ describe('filterGallery', () => {
     }
     // Palettes, angles and percentages are not pixel sizes.
     expect(PIXEL_PARAMS.duotone).toBeUndefined()
+    expect(PIXEL_PARAMS.screenprint).toBeUndefined()
     expect(PIXEL_PARAMS.threshold).toBeUndefined()
   })
 
@@ -167,7 +172,14 @@ describe('filterGallery', () => {
     const palette = paramDefsForFx('duotone').find((def) => def.key === 'palette')!
     expect(palette.max).toBe(DUOTONE_PALETTES.length - 1)
     expect(formatFilterParam(palette, 1)).toBe('Navy / Cream')
+    const screenprintPal = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
+    expect(screenprintPal.max).toBe(SCREENPRINT_PALETTES.length - 1)
+    expect(formatFilterParam(screenprintPal, 1)).toBe('Acid Lavender')
+    const screenprintFrames = paramDefsForFx('screenprint').find((def) => def.key === 'frames')!
+    expect(screenprintFrames.max).toBe(SCREENPRINT_FRAME_MODES.length - 1)
+    expect(formatFilterParam(screenprintFrames, 3)).toBe('Nested')
     expect(new Set(RISO_INKS.map((pair) => pair.name)).size).toBe(RISO_INKS.length)
     expect(new Set(DUOTONE_PALETTES.map((pair) => pair.name)).size).toBe(DUOTONE_PALETTES.length)
+    expect(new Set(SCREENPRINT_PALETTES.map((pair) => pair.name)).size).toBe(SCREENPRINT_PALETTES.length)
   })
 })

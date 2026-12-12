@@ -1,6 +1,11 @@
 import type { FxKind } from './pixelFilters'
 import { isFxKind } from './pixelFilters'
-import { DUOTONE_PALETTES, RISO_INKS } from './printFilters'
+import {
+  DUOTONE_PALETTES,
+  RISO_INKS,
+  SCREENPRINT_FRAME_MODES,
+  SCREENPRINT_PALETTES,
+} from './printFilters'
 import type { TreatmentType } from './treatments'
 
 export type FilterCategory =
@@ -84,6 +89,30 @@ const DUOTONE_PALETTE: FilterParamDef = {
 const TONE_CONTRAST: FilterParamDef = { key: 'contrast', label: 'Contrast', min: 0, max: 100, format: 'percent' }
 const DITHER_SCALE: FilterParamDef = { key: 'scale', label: 'Scale', min: 1, max: 32 }
 const DITHER_THRESHOLD: FilterParamDef = { key: 'threshold', label: 'Threshold', min: 0, max: 100, format: 'percent' }
+const SCREENPRINT_PALETTE: FilterParamDef = {
+  key: 'palette',
+  label: 'Palette',
+  min: 0,
+  max: SCREENPRINT_PALETTES.length - 1,
+  labels: SCREENPRINT_PALETTES.map((palette) => palette.name),
+}
+const TONE_BALANCE: FilterParamDef = { key: 'balance', label: 'Balance', min: -100, max: 100 }
+const SCREENPRINT_FRAMES: FilterParamDef = {
+  key: 'frames',
+  label: 'Frames',
+  min: 0,
+  max: SCREENPRINT_FRAME_MODES.length - 1,
+  labels: SCREENPRINT_FRAME_MODES,
+}
+const SCREENPRINT_SLIP: FilterParamDef = { key: 'slip', label: 'Slip', min: 0, max: 100, format: 'percent' }
+const SCREENPRINT_PARAMS: FilterParamDef[] = [
+  SCREENPRINT_PALETTE,
+  TONE_CONTRAST,
+  TONE_BALANCE,
+  SCREENPRINT_FRAMES,
+  SCREENPRINT_SLIP,
+  RISO_GRAIN,
+]
 const SPLIT_DISTANCE: FilterParamDef = { key: 'distance', label: 'Distance', min: 0, max: 120 }
 const SCAN_SPACING: FilterParamDef = { key: 'spacing', label: 'Spacing', min: 4, max: 96 }
 const SCAN_DARKNESS: FilterParamDef = { key: 'darkness', label: 'Darkness', min: 0, max: 100, format: 'percent' }
@@ -337,6 +366,42 @@ const CARSON_PRESETS: FilterPreset[] = [
     { scale: 18, threshold: 55 },
     [DITHER_SCALE, DITHER_THRESHOLD],
     'Big 1-bit cells: bitmap type off a fax.',
+  ),
+  fx(
+    'screenprint',
+    'Screenprint',
+    'print',
+    'screenprint',
+    { palette: 0, contrast: 40, balance: 10, frames: 0, slip: 0, grain: 25 },
+    SCREENPRINT_PARAMS,
+    'Flat multi-ink separation with bright contour bands over paper.',
+  ),
+  fx(
+    'screenprint-frame',
+    'Acid frame',
+    'print',
+    'screenprint',
+    { palette: 1, contrast: 35, balance: 15, frames: 1, slip: 0, grain: 25 },
+    SCREENPRINT_PARAMS,
+    'Four-ink print with an inset tonal border the subject breaks across.',
+  ),
+  fx(
+    'screenprint-nested',
+    'Nested print',
+    'print',
+    'screenprint',
+    { palette: 2, contrast: 40, balance: 15, frames: 3, slip: 0, grain: 25 },
+    SCREENPRINT_PARAMS,
+    'Concentric alternating matte frames under hard three-ink separation.',
+  ),
+  fx(
+    'screenprint-slip',
+    'Torn print',
+    'print',
+    'screenprint',
+    { palette: 4, contrast: 35, balance: 20, frames: 4, slip: 65, grain: 30 },
+    SCREENPRINT_PARAMS,
+    'Nested frames and scan strips sheared sideways before inking.',
   ),
   {
     id: 'decay-fresh',
