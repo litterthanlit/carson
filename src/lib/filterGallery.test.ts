@@ -182,4 +182,51 @@ describe('filterGallery', () => {
     expect(new Set(DUOTONE_PALETTES.map((pair) => pair.name)).size).toBe(DUOTONE_PALETTES.length)
     expect(new Set(SCREENPRINT_PALETTES.map((pair) => pair.name)).size).toBe(SCREENPRINT_PALETTES.length)
   })
+
+  it('exposes ink swatches on discrete palette params without repeating 3-ink ground colours', () => {
+    for (const preset of FILTER_PRESETS) {
+      for (const param of preset.paramDefs) {
+        if (param.swatches === undefined) continue
+        expect(param.swatches.length, `${preset.id}.${param.key}`).toBe(param.max - param.min + 1)
+        expect(param.swatches.length, `${preset.id}.${param.key}`).toBe(param.labels?.length)
+        for (const swatch of param.swatches) {
+          expect(swatch.length, `${preset.id}.${param.key}`).toBeGreaterThanOrEqual(2)
+          for (const ink of swatch) {
+            expect(ink, `${preset.id}.${param.key}`).toMatch(/^#[0-9a-f]{6}$/i)
+          }
+        }
+      }
+    }
+
+    const risoInks = paramDefsForFx('risograph').find((def) => def.key === 'inks')!
+    expect(risoInks.swatches).toEqual(RISO_INKS.map((pair) => [pair.shadow, pair.accent]))
+    expect(risoInks.swatches).toHaveLength(5)
+    for (const swatch of risoInks.swatches!) {
+      expect(swatch).toHaveLength(2)
+    }
+
+    const duotonePalette = paramDefsForFx('duotone').find((def) => def.key === 'palette')!
+    expect(duotonePalette.swatches).toEqual(DUOTONE_PALETTES.map((palette) => [palette.shadow, palette.highlight]))
+    expect(duotonePalette.swatches).toHaveLength(5)
+    for (const swatch of duotonePalette.swatches!) {
+      expect(swatch).toHaveLength(2)
+    }
+
+    const screenprintPalette = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
+    expect(screenprintPalette.swatches).toHaveLength(6)
+    expect(screenprintPalette.labels?.[2]).toBe('Kraft / Orange')
+    expect(screenprintPalette.labels?.[3]).toBe('Fluoro / Grey')
+    for (const index of [0, 1, 4, 5]) {
+      expect(screenprintPalette.swatches?.[index]).toHaveLength(4)
+      expect(screenprintPalette.swatches?.[index]).toEqual(SCREENPRINT_PALETTES[index]!.inks)
+    }
+    for (const index of [2, 3]) {
+      expect(screenprintPalette.swatches?.[index]).toHaveLength(3)
+      expect(screenprintPalette.swatches?.[index]).toEqual(SCREENPRINT_PALETTES[index]!.inks.slice(0, 3))
+      expect(new Set(screenprintPalette.swatches?.[index]).size).toBe(3)
+    }
+
+    const screenprintFrames = paramDefsForFx('screenprint').find((def) => def.key === 'frames')!
+    expect(screenprintFrames.swatches).toBeUndefined()
+  })
 })

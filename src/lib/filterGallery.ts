@@ -30,6 +30,8 @@ export type FilterParamDef = {
   format?: FilterParamFormat
   /** Names for a discrete param such as a palette index: value `i` reads as `labels[i]`. */
   labels?: readonly string[]
+  /** Ink colours for each discrete palette index: value `i` displays `swatches[i]`. */
+  swatches?: readonly (readonly string[])[]
 }
 
 export type FilterPreset = {
@@ -76,6 +78,7 @@ const RISO_INK_PAIR: FilterParamDef = {
   min: 0,
   max: RISO_INKS.length - 1,
   labels: RISO_INKS.map((pair) => pair.name),
+  swatches: RISO_INKS.map((pair) => [pair.shadow, pair.accent]),
 }
 const RISO_OFFSET: FilterParamDef = { key: 'offset', label: 'Misregister', min: 0, max: 120 }
 const RISO_GRAIN: FilterParamDef = { key: 'grain', label: 'Grain', min: 0, max: 100, format: 'percent' }
@@ -85,6 +88,7 @@ const DUOTONE_PALETTE: FilterParamDef = {
   min: 0,
   max: DUOTONE_PALETTES.length - 1,
   labels: DUOTONE_PALETTES.map((palette) => palette.name),
+  swatches: DUOTONE_PALETTES.map((palette) => [palette.shadow, palette.highlight]),
 }
 const TONE_CONTRAST: FilterParamDef = { key: 'contrast', label: 'Contrast', min: 0, max: 100, format: 'percent' }
 const DITHER_SCALE: FilterParamDef = { key: 'scale', label: 'Scale', min: 1, max: 32 }
@@ -95,6 +99,7 @@ const SCREENPRINT_PALETTE: FilterParamDef = {
   min: 0,
   max: SCREENPRINT_PALETTES.length - 1,
   labels: SCREENPRINT_PALETTES.map((palette) => palette.name),
+  swatches: SCREENPRINT_PALETTES.map((palette) => (palette.cuts[2] > 1 ? palette.inks.slice(0, 3) : palette.inks)),
 }
 const TONE_BALANCE: FilterParamDef = { key: 'balance', label: 'Balance', min: -100, max: 100 }
 const SCREENPRINT_FRAMES: FilterParamDef = {
