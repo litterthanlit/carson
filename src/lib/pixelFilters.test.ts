@@ -131,7 +131,7 @@ describe('pixelFilters', () => {
     expect(fxChipLabel('risograph', { inks: 1, offset: 20, grain: 35 })).toBe('Riso·Black + Red')
     expect(fxChipLabel('duotone', { palette: 1, contrast: 30 })).toBe('Duotone·Navy / Cream')
     expect(fxChipLabel('screenprint', { palette: 1, contrast: 45, balance: 0, offset: 45, grain: 25 })).toBe(
-      'Screenprint·Pine / Chartreuse',
+      'Screenprint·Ai / Matcha',
     )
     expect(fxChipLabel('halftone-dots', { cell: 28, angle: 45, contrast: 25 })).toBe('Dots·28')
     expect(fxChipLabel('threshold', { level: 62 })).toBe('Threshold·62')

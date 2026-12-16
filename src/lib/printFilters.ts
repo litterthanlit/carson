@@ -51,16 +51,16 @@ export const DUOTONE_PALETTES: readonly DuotonePalette[] = [
 ]
 
 /**
- * Original 3- and 4-ink screenprint palettes ordered shadow -> stock, with per-palette tonal cuts.
+ * Japanese printroom 3- and 4-ink screenprint palettes ordered shadow -> stock, with per-palette tonal cuts.
  * Three-ink palettes repeat the paper stock and set the last cut past 1.0 so it never triggers.
  */
 export const SCREENPRINT_PALETTES: readonly ScreenprintPalette[] = [
-  { name: 'Ink / Vermilion', inks: ['#151618', '#d9381e', '#d8a348', '#ebe4d2'], cuts: [0.24, 0.46, 0.72] },
-  { name: 'Pine / Chartreuse', inks: ['#0f2a22', '#1c7c6c', '#c9dc3c', '#e9ebe3'], cuts: [0.22, 0.48, 0.64] },
-  { name: 'Indigo / Terracotta', inks: ['#162040', '#c8522b', '#ddd6c5', '#ddd6c5'], cuts: [0.26, 0.58, 1.1] },
-  { name: 'Oxblood / Sulfur', inks: ['#2b0f16', '#46638c', '#ead24b', '#f0eadb'], cuts: [0.24, 0.48, 0.66] },
-  { name: 'Slate / Seafoam', inks: ['#1f2428', '#5eb6a0', '#e2e5e2', '#e2e5e2'], cuts: [0.28, 0.58, 1.1] },
-  { name: 'Prussian / Marigold', inks: ['#12192e', '#2e7ea6', '#e89c28', '#efe9dc'], cuts: [0.22, 0.46, 0.68] },
+  { name: 'Sumi / Shu', inks: ['#191a1c', '#d93a2b', '#e3a83b', '#ede7d9'], cuts: [0.24, 0.46, 0.72] },
+  { name: 'Ai / Matcha', inks: ['#16243b', '#3f7f93', '#a8bf4b', '#e8e6dc'], cuts: [0.23, 0.48, 0.65] },
+  { name: 'Kaki / Sumi', inks: ['#1d1a18', '#e05a2b', '#dad7cf', '#dad7cf'], cuts: [0.26, 0.58, 1.1] },
+  { name: 'Enji / Celadon', inks: ['#2e1419', '#567c74', '#e6c245', '#eee7d6'], cuts: [0.24, 0.48, 0.66] },
+  { name: 'Kon / Sakura', inks: ['#18294a', '#e38b8f', '#e9e8e3', '#e9e8e3'], cuts: [0.27, 0.58, 1.1] },
+  { name: 'Gunjo / Beni', inks: ['#132620', '#2b5ca8', '#df4b64', '#ece8df'], cuts: [0.22, 0.46, 0.68] },
 ]
 
 /** Grain cells across the layer's long side, whatever the raster size. */

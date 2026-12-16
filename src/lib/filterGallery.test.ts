@@ -174,7 +174,7 @@ describe('filterGallery', () => {
     expect(formatFilterParam(palette, 1)).toBe('Navy / Cream')
     const screenprintPal = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
     expect(screenprintPal.max).toBe(SCREENPRINT_PALETTES.length - 1)
-    expect(formatFilterParam(screenprintPal, 1)).toBe('Pine / Chartreuse')
+    expect(formatFilterParam(screenprintPal, 1)).toBe('Ai / Matcha')
     expect(new Set(RISO_INKS.map((pair) => pair.name)).size).toBe(RISO_INKS.length)
     expect(new Set(DUOTONE_PALETTES.map((pair) => pair.name)).size).toBe(DUOTONE_PALETTES.length)
     expect(new Set(SCREENPRINT_PALETTES.map((pair) => pair.name)).size).toBe(SCREENPRINT_PALETTES.length)
@@ -211,8 +211,8 @@ describe('filterGallery', () => {
 
     const screenprintPalette = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
     expect(screenprintPalette.swatches).toHaveLength(6)
-    expect(screenprintPalette.labels?.[2]).toBe('Indigo / Terracotta')
-    expect(screenprintPalette.labels?.[4]).toBe('Slate / Seafoam')
+    expect(screenprintPalette.labels?.[2]).toBe('Kaki / Sumi')
+    expect(screenprintPalette.labels?.[4]).toBe('Kon / Sakura')
     for (const index of [0, 1, 3, 5]) {
       expect(screenprintPalette.swatches?.[index]).toHaveLength(4)
       expect(screenprintPalette.swatches?.[index]).toEqual(SCREENPRINT_PALETTES[index]!.inks)

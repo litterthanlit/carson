@@ -88,18 +88,16 @@ describe('AppliedTab fx swatches', () => {
     const swatches = screen.getByRole('group', { name: 'Palette swatches' })
     const buttons = within(swatches).getAllByRole('button')
     expect(buttons).toHaveLength(6)
-    expect(within(swatches).getByRole('button', { name: 'Indigo / Terracotta' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    )
+    expect(within(swatches).getByRole('button', { name: 'Kaki / Sumi' }).getAttribute('aria-pressed')).toBe('true')
     expect(
-      within(swatches).getByRole('button', { name: 'Indigo / Terracotta' }).querySelectorAll('.dial-swatch-stop'),
+      within(swatches).getByRole('button', { name: 'Kaki / Sumi' }).querySelectorAll('.dial-swatch-stop'),
     ).toHaveLength(3)
     expect(
-      within(swatches).getByRole('button', { name: 'Ink / Vermilion' }).querySelectorAll('.dial-swatch-stop'),
+      within(swatches).getByRole('button', { name: 'Sumi / Shu' }).querySelectorAll('.dial-swatch-stop'),
     ).toHaveLength(4)
     expect(screen.queryByRole('group', { name: 'Misregister swatches' })).toBeNull()
 
-    await user.click(within(swatches).getByRole('button', { name: 'Pine / Chartreuse' }))
+    await user.click(within(swatches).getByRole('button', { name: 'Ai / Matcha' }))
     expect(onPreviewLayerTreatmentParams).toHaveBeenCalledTimes(1)
     expect(onPreviewLayerTreatmentParams).toHaveBeenCalledWith('tx-screenprint', { palette: 1 })
     expect(onUpdateLayerTreatmentParams).toHaveBeenCalledTimes(1)

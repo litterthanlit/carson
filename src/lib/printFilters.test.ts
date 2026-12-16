@@ -339,12 +339,12 @@ describe('screenprint', () => {
     expect(pixel(ramp, 2, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[2]))
     expect(pixel(ramp, 3, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[3]))
 
-    // Pine / Chartreuse places chartreuse in a tight upper-mid contour band.
+    // Ai / Matcha places matcha in a tight upper-mid contour band.
     const pine = fill(2, 2, [142, 142, 142, 255])
     screenprintImageData(pine, 1, 0, 0, 0, 0)
     expect(pixel(pine, 0, 0).slice(0, 3)).toEqual(hexBytes(SCREENPRINT_PALETTES[1]!.inks[2]))
 
-    // Indigo / Terracotta is a 3-ink palette: highlights remain on ink2.
+    // Kaki / Sumi is a 3-ink palette: highlights remain on ink2.
     const pal2 = SCREENPRINT_PALETTES[2]!
     const threeInk = paint(4, 1, (x) => {
       const v = [20, 128, 220, 255][x]!
