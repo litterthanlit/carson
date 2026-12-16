@@ -10,7 +10,7 @@ const SWATCHES = [
   ['#000000', '#00a8e8', '#ffd166', '#f4f1ea'],
 ] as const
 
-const NAMES = ['Red / Black', 'Kaki / Sumi', 'CMYK Pop'] as const
+const NAMES = ['Red / Black', 'Beni / Seiji', 'CMYK Pop'] as const
 
 afterEach(() => {
   cleanup()

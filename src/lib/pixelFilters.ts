@@ -645,8 +645,8 @@ export function buildFxFilters(kind: FxKind, params: Record<string, number>): Fa
       return markAll([
         new Screenprint({
           palette: clampInt(params.palette ?? 0, 0, 99),
-          contrast: clampNum(params.contrast ?? 40, 0, 100),
-          balance: clampNum(params.balance ?? 10, -100, 100),
+          contrast: clampNum(params.contrast ?? 24, 0, 100),
+          balance: clampNum(params.balance ?? 4, -100, 100),
           offset: clampNum(params.offset ?? 0, 0, 100),
           grain: clampNum(params.grain ?? 25, 0, 100),
         }),

@@ -55,12 +55,12 @@ export const DUOTONE_PALETTES: readonly DuotonePalette[] = [
  * Three-ink palettes repeat the paper stock and set the last cut past 1.0 so it never triggers.
  */
 export const SCREENPRINT_PALETTES: readonly ScreenprintPalette[] = [
-  { name: 'Sumi / Shu', inks: ['#191a1c', '#d93a2b', '#e3a83b', '#ede7d9'], cuts: [0.24, 0.46, 0.72] },
-  { name: 'Ai / Matcha', inks: ['#16243b', '#3f7f93', '#a8bf4b', '#e8e6dc'], cuts: [0.23, 0.48, 0.65] },
-  { name: 'Kaki / Sumi', inks: ['#1d1a18', '#e05a2b', '#dad7cf', '#dad7cf'], cuts: [0.26, 0.58, 1.1] },
-  { name: 'Enji / Celadon', inks: ['#2e1419', '#567c74', '#e6c245', '#eee7d6'], cuts: [0.24, 0.48, 0.66] },
-  { name: 'Kon / Sakura', inks: ['#18294a', '#e38b8f', '#e9e8e3', '#e9e8e3'], cuts: [0.27, 0.58, 1.1] },
-  { name: 'Gunjo / Beni', inks: ['#132620', '#2b5ca8', '#df4b64', '#ece8df'], cuts: [0.22, 0.46, 0.68] },
+  { name: 'Ruri / Ki', inks: ['#0f2350', '#e03c28', '#3aa6a0', '#f3d96b'], cuts: [0.22, 0.48, 0.74] },
+  { name: 'Tokiwa / Sora', inks: ['#11332a', '#d95b43', '#f2b84b', '#a8d4de'], cuts: [0.22, 0.48, 0.66] },
+  { name: 'Beni / Seiji', inks: ['#1e2438', '#e03e52', '#b8d8be', '#b8d8be'], cuts: [0.26, 0.58, 1.1] },
+  { name: 'Ai / Sakura', inks: ['#172b5e', '#2c7da0', '#e66a3c', '#f4c7c3'], cuts: [0.22, 0.48, 0.7] },
+  { name: 'Sumi / Kaki', inks: ['#1c1917', '#df5726', '#ede5d2', '#ede5d2'], cuts: [0.26, 0.58, 1.1] },
+  { name: 'Tetsu / Matcha', inks: ['#152a2b', '#8f2d3b', '#d9a441', '#cfe09b'], cuts: [0.22, 0.48, 0.72] },
 ]
 
 /** Grain cells across the layer's long side, whatever the raster size. */
@@ -461,8 +461,8 @@ export function screenprintImageData(
   const ink3 = hexToRgb(pal.inks[3])
   const [c0, c1, c2] = pal.cuts
   const hasPlate2 = c2 <= 1.0
-  const gain = 1 + clamp01((Number.isFinite(contrast) ? contrast : 40) / 100) * 2
-  const bias = Math.max(-1, Math.min(1, (Number.isFinite(balance) ? balance : 10) / 100)) * 0.45
+  const gain = 1 + clamp01((Number.isFinite(contrast) ? contrast : 24) / 100) * 2
+  const bias = Math.max(-1, Math.min(1, (Number.isFinite(balance) ? balance : 4) / 100)) * 0.45
   const off = clamp01((Number.isFinite(offset) ? offset : 0) / 100)
   const g = clamp01((Number.isFinite(grain) ? grain : 0) / 100)
   const longSide = Math.max(width, height, 1)
@@ -1080,8 +1080,8 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
   static type = 'Screenprint'
   static defaults: ScreenprintProps = {
     palette: 0,
-    contrast: 40,
-    balance: 10,
+    contrast: 24,
+    balance: 4,
     offset: 0,
     grain: 25,
   }
@@ -1112,10 +1112,10 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
     gl.uniform3fv(uniformLocations.uInk2, hexToRgb(pal.inks[2]))
     gl.uniform3fv(uniformLocations.uInk3, hexToRgb(pal.inks[3]))
     gl.uniform3f(uniformLocations.uCuts, pal.cuts[0], pal.cuts[1], pal.cuts[2])
-    gl.uniform1f(uniformLocations.uContrast, clamp01((Number.isFinite(this.contrast) ? this.contrast : 40) / 100))
+    gl.uniform1f(uniformLocations.uContrast, clamp01((Number.isFinite(this.contrast) ? this.contrast : 24) / 100))
     gl.uniform1f(
       uniformLocations.uBalance,
-      Math.max(-1, Math.min(1, (Number.isFinite(this.balance) ? this.balance : 10) / 100)) * 0.45,
+      Math.max(-1, Math.min(1, (Number.isFinite(this.balance) ? this.balance : 4) / 100)) * 0.45,
     )
     gl.uniform1f(uniformLocations.uOffset, clamp01((Number.isFinite(this.offset) ? this.offset : 0) / 100))
     gl.uniform1f(uniformLocations.uGrain, clamp01((Number.isFinite(this.grain) ? this.grain : 0) / 100))

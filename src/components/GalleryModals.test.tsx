@@ -168,13 +168,13 @@ describe('FilterGalleryModal sliders', () => {
     const swatches = screen.getByRole('group', { name: 'Palette swatches' })
     expect(within(swatches).getAllByRole('button')).toHaveLength(6)
 
-    const sumi = within(swatches).getByRole('button', { name: 'Sumi / Shu' })
-    expect(sumi.querySelectorAll('.dial-swatch-stop')).toHaveLength(4)
-    expect(sumi.getAttribute('aria-pressed')).toBe('true')
+    const ruri = within(swatches).getByRole('button', { name: 'Ruri / Ki' })
+    expect(ruri.querySelectorAll('.dial-swatch-stop')).toHaveLength(4)
+    expect(ruri.getAttribute('aria-pressed')).toBe('true')
 
-    const kaki = within(swatches).getByRole('button', { name: 'Kaki / Sumi' })
-    expect(kaki.querySelectorAll('.dial-swatch-stop')).toHaveLength(3)
-    expect(kaki.getAttribute('aria-pressed')).toBe('false')
+    const beni = within(swatches).getByRole('button', { name: 'Beni / Seiji' })
+    expect(beni.querySelectorAll('.dial-swatch-stop')).toHaveLength(3)
+    expect(beni.getAttribute('aria-pressed')).toBe('false')
 
     expect(screen.getByRole('slider', { name: 'Misregister' })).toBeTruthy()
     expect(screen.queryByRole('group', { name: 'Misregister swatches' })).toBeNull()
@@ -189,14 +189,14 @@ describe('FilterGalleryModal sliders', () => {
     await user.click(screen.getByRole('option', { name: 'Screenprint' }))
 
     const swatches = screen.getByRole('group', { name: 'Palette swatches' })
-    const aiMatcha = within(swatches).getByRole('button', { name: 'Ai / Matcha' })
-    await user.click(aiMatcha)
+    const tokiwa = within(swatches).getByRole('button', { name: 'Tokiwa / Sora' })
+    await user.click(tokiwa)
 
     const palette = screen.getByRole('slider', { name: 'Palette' }) as HTMLInputElement
     expect(palette.value).toBe('1')
-    expect(palette.getAttribute('aria-valuetext')).toBe('Ai / Matcha')
-    expect(aiMatcha.getAttribute('aria-pressed')).toBe('true')
-    expect(within(swatches).getByRole('button', { name: 'Sumi / Shu' }).getAttribute('aria-pressed')).toBe('false')
+    expect(palette.getAttribute('aria-valuetext')).toBe('Tokiwa / Sora')
+    expect(tokiwa.getAttribute('aria-pressed')).toBe('true')
+    expect(within(swatches).getByRole('button', { name: 'Ruri / Ki' }).getAttribute('aria-pressed')).toBe('false')
   })
 
   it('renders two-ink swatches for Riso and Look -> Navy duotone', async () => {
