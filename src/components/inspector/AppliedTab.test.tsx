@@ -70,7 +70,7 @@ describe('AppliedTab fx swatches', () => {
       fxKind: 'screenprint',
       seed: 42,
       enabled: true,
-      params: { palette: 2, contrast: 40, balance: 10, frames: 0, slip: 0, grain: 25 },
+      params: { palette: 2, contrast: 40, balance: 10, offset: 0, grain: 25 },
     }
     const onPreviewLayerTreatmentParams = vi.fn()
     const onUpdateLayerTreatmentParams = vi.fn()
@@ -88,16 +88,18 @@ describe('AppliedTab fx swatches', () => {
     const swatches = screen.getByRole('group', { name: 'Palette swatches' })
     const buttons = within(swatches).getAllByRole('button')
     expect(buttons).toHaveLength(6)
-    expect(within(swatches).getByRole('button', { name: 'Kraft / Orange' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(swatches).getByRole('button', { name: 'Indigo / Terracotta' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
     expect(
-      within(swatches).getByRole('button', { name: 'Kraft / Orange' }).querySelectorAll('.dial-swatch-stop'),
+      within(swatches).getByRole('button', { name: 'Indigo / Terracotta' }).querySelectorAll('.dial-swatch-stop'),
     ).toHaveLength(3)
     expect(
-      within(swatches).getByRole('button', { name: 'Cobalt / Paper' }).querySelectorAll('.dial-swatch-stop'),
+      within(swatches).getByRole('button', { name: 'Ink / Vermilion' }).querySelectorAll('.dial-swatch-stop'),
     ).toHaveLength(4)
-    expect(screen.queryByRole('group', { name: 'Frames swatches' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Misregister swatches' })).toBeNull()
 
-    await user.click(within(swatches).getByRole('button', { name: 'Acid Lavender' }))
+    await user.click(within(swatches).getByRole('button', { name: 'Pine / Chartreuse' }))
     expect(onPreviewLayerTreatmentParams).toHaveBeenCalledTimes(1)
     expect(onPreviewLayerTreatmentParams).toHaveBeenCalledWith('tx-screenprint', { palette: 1 })
     expect(onUpdateLayerTreatmentParams).toHaveBeenCalledTimes(1)

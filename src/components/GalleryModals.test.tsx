@@ -157,7 +157,7 @@ describe('FilterGalleryModal sliders', () => {
     expect(radius.value).toBe('18')
   })
 
-  it('renders ink swatches on Screenprint palette without adding swatches to Frames', async () => {
+  it('renders ink swatches on Screenprint palette without adding swatches to Misregister', async () => {
     const user = userEvent.setup()
     const source = { id: 'layer-screenprint' } as unknown as FabricObject
     render(<FilterGalleryModal open source={source} selectedIsImage onApply={vi.fn()} onClose={vi.fn()} />)
@@ -168,16 +168,16 @@ describe('FilterGalleryModal sliders', () => {
     const swatches = screen.getByRole('group', { name: 'Palette swatches' })
     expect(within(swatches).getAllByRole('button')).toHaveLength(6)
 
-    const cobalt = within(swatches).getByRole('button', { name: 'Cobalt / Paper' })
-    expect(cobalt.querySelectorAll('.dial-swatch-stop')).toHaveLength(4)
-    expect(cobalt.getAttribute('aria-pressed')).toBe('true')
+    const vermilion = within(swatches).getByRole('button', { name: 'Ink / Vermilion' })
+    expect(vermilion.querySelectorAll('.dial-swatch-stop')).toHaveLength(4)
+    expect(vermilion.getAttribute('aria-pressed')).toBe('true')
 
-    const kraft = within(swatches).getByRole('button', { name: 'Kraft / Orange' })
-    expect(kraft.querySelectorAll('.dial-swatch-stop')).toHaveLength(3)
-    expect(kraft.getAttribute('aria-pressed')).toBe('false')
+    const indigo = within(swatches).getByRole('button', { name: 'Indigo / Terracotta' })
+    expect(indigo.querySelectorAll('.dial-swatch-stop')).toHaveLength(3)
+    expect(indigo.getAttribute('aria-pressed')).toBe('false')
 
-    expect(screen.getByRole('slider', { name: 'Frames' })).toBeTruthy()
-    expect(screen.queryByRole('group', { name: 'Frames swatches' })).toBeNull()
+    expect(screen.getByRole('slider', { name: 'Misregister' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Misregister swatches' })).toBeNull()
   })
 
   it('updates the Screenprint Palette slider when clicking a swatch', async () => {
@@ -189,14 +189,14 @@ describe('FilterGalleryModal sliders', () => {
     await user.click(screen.getByRole('option', { name: 'Screenprint' }))
 
     const swatches = screen.getByRole('group', { name: 'Palette swatches' })
-    const acidLavender = within(swatches).getByRole('button', { name: 'Acid Lavender' })
-    await user.click(acidLavender)
+    const pine = within(swatches).getByRole('button', { name: 'Pine / Chartreuse' })
+    await user.click(pine)
 
     const palette = screen.getByRole('slider', { name: 'Palette' }) as HTMLInputElement
     expect(palette.value).toBe('1')
-    expect(palette.getAttribute('aria-valuetext')).toBe('Acid Lavender')
-    expect(acidLavender.getAttribute('aria-pressed')).toBe('true')
-    expect(within(swatches).getByRole('button', { name: 'Cobalt / Paper' }).getAttribute('aria-pressed')).toBe('false')
+    expect(palette.getAttribute('aria-valuetext')).toBe('Pine / Chartreuse')
+    expect(pine.getAttribute('aria-pressed')).toBe('true')
+    expect(within(swatches).getByRole('button', { name: 'Ink / Vermilion' }).getAttribute('aria-pressed')).toBe('false')
   })
 
   it('renders two-ink swatches for Riso and Look -> Navy duotone', async () => {

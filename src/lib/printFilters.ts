@@ -51,19 +51,17 @@ export const DUOTONE_PALETTES: readonly DuotonePalette[] = [
 ]
 
 /**
- * Curated 3- and 4-ink screenprint palettes ordered shadow -> ground, with per-palette tonal cuts.
- * Three-ink palettes repeat the ground ink and set the last cut past 1.0 so it never triggers.
+ * Original 3- and 4-ink screenprint palettes ordered shadow -> stock, with per-palette tonal cuts.
+ * Three-ink palettes repeat the paper stock and set the last cut past 1.0 so it never triggers.
  */
 export const SCREENPRINT_PALETTES: readonly ScreenprintPalette[] = [
-  { name: 'Cobalt / Paper', inks: ['#110a15', '#eb24f0', '#1f6bff', '#d4d3d5'], cuts: [0.22, 0.44, 0.66] },
-  { name: 'Acid Lavender', inks: ['#6c3b50', '#f76cb0', '#9ab534', '#8c78ad'], cuts: [0.2, 0.48, 0.6] },
-  { name: 'Kraft / Orange', inks: ['#140c09', '#f4711f', '#91735b', '#91735b'], cuts: [0.24, 0.58, 1.1] },
-  { name: 'Fluoro / Grey', inks: ['#f868cc', '#f25c22', '#b5b2b4', '#b5b2b4'], cuts: [0.24, 0.56, 1.1] },
-  { name: 'Kraft / Cobalt', inks: ['#5e3e35', '#2864e6', '#b6836c', '#cac1be'], cuts: [0.22, 0.42, 0.72] },
-  { name: 'Night Orchid', inks: ['#0d0c0f', '#6f7f3c', '#d96ca8', '#d6ced4'], cuts: [0.3, 0.48, 0.72] },
+  { name: 'Ink / Vermilion', inks: ['#151618', '#d9381e', '#d8a348', '#ebe4d2'], cuts: [0.24, 0.46, 0.72] },
+  { name: 'Pine / Chartreuse', inks: ['#0f2a22', '#1c7c6c', '#c9dc3c', '#e9ebe3'], cuts: [0.22, 0.48, 0.64] },
+  { name: 'Indigo / Terracotta', inks: ['#162040', '#c8522b', '#ddd6c5', '#ddd6c5'], cuts: [0.26, 0.58, 1.1] },
+  { name: 'Oxblood / Sulfur', inks: ['#2b0f16', '#46638c', '#ead24b', '#f0eadb'], cuts: [0.24, 0.48, 0.66] },
+  { name: 'Slate / Seafoam', inks: ['#1f2428', '#5eb6a0', '#e2e5e2', '#e2e5e2'], cuts: [0.28, 0.58, 1.1] },
+  { name: 'Prussian / Marigold', inks: ['#12192e', '#2e7ea6', '#e89c28', '#efe9dc'], cuts: [0.22, 0.46, 0.68] },
 ]
-
-export const SCREENPRINT_FRAME_MODES = ['None', 'Border', 'Double', 'Nested', 'Deep'] as const
 
 /** Grain cells across the layer's long side, whatever the raster size. */
 const GRAIN_CELLS = 520
@@ -445,17 +443,12 @@ export function scanLinesImageData(image: ImageBuffer, spacing: number, darkness
   }
 }
 
-function frameBand(inset: number, a: number, b: number, aa: number) {
-  return smoothstep(a - aa, a + aa, inset) * (1 - smoothstep(b - aa, b + aa, inset))
-}
-
 export function screenprintImageData(
   image: ImageBuffer,
   palette: number,
   contrast: number,
   balance: number,
-  frames: number,
-  slip: number,
+  offset: number,
   grain: number,
 ) {
   const { width, height } = image
@@ -467,20 +460,23 @@ export function screenprintImageData(
   const ink2 = hexToRgb(pal.inks[2])
   const ink3 = hexToRgb(pal.inks[3])
   const [c0, c1, c2] = pal.cuts
+  const hasPlate2 = c2 <= 1.0
   const gain = 1 + clamp01((Number.isFinite(contrast) ? contrast : 40) / 100) * 2
-  const bias = Math.max(-1, Math.min(1, (Number.isFinite(balance) ? balance : 0) / 100)) * 0.45
-  const framesMode = Math.max(0, Math.min(4, Math.round(Number.isFinite(frames) ? frames : 0)))
-  const s = clamp01((Number.isFinite(slip) ? slip : 0) / 100)
+  const bias = Math.max(-1, Math.min(1, (Number.isFinite(balance) ? balance : 10) / 100)) * 0.45
+  const off = clamp01((Number.isFinite(offset) ? offset : 0) / 100)
   const g = clamp01((Number.isFinite(grain) ? grain : 0) / 100)
   const longSide = Math.max(width, height, 1)
-  const minSide = Math.max(Math.min(width, height), 1)
-  const smoothR = 0.0031 * longSide
-  const aa = Math.max(1.5 / minSide, 0.0001)
+  const stepPx = 0.0018 * longSide
+  const shiftPx = off * 0.015 * longSide
+  const shift1X = 0.82 * shiftPx
+  const shift1Y = 0.57 * shiftPx
+  const shift2X = -0.58 * shiftPx
+  const shift2Y = -0.42 * shiftPx
   const stepEdge = 0.014
 
   let lumBuf: Float32Array | null = null
   let alphaBuf: Float32Array | null = null
-  if (smoothR >= 0.5) {
+  if (stepPx >= 0.35) {
     const count = width * height
     lumBuf = new Float32Array(count)
     alphaBuf = new Float32Array(count)
@@ -491,29 +487,79 @@ export function screenprintImageData(
     }
   }
 
-  for (let y = 0; y < height; y += 1) {
-    const vy = (y + 0.5) / Math.max(height, 1)
-    let coarseDx = 0
-    let fineDx = 0
-    if (s > 0) {
-      const blockId = Math.floor(vy * 18 + valueNoise(0, vy * 9) * 1.6)
-      const sway = hash12(blockId, 4.1) * 2 - 1
-      coarseDx = sway * sway * sway * s * width * 0.14
-      const rowId = Math.floor(vy * 110)
-      const fineMask = hash12(rowId, 17.3) >= 0.72 ? 1 : 0
-      fineDx = fineMask * (hash12(rowId, 29.7) * 2 - 1) * s * width * 0.22
-    }
-    const totalDx = coarseDx + fineDx
-    const v = (y + 0.5) / longSide
+  const samplePlate = (px: number, py: number, clearOutside: boolean): [number, number] => {
+    const centerIdx = texelIndex(source, px, py, clearOutside)
+    const centerA = centerIdx >= 0 ? (src[centerIdx + 3] ?? 0) / 255 : 0
+    if (centerIdx < 0 || centerA <= 0) return [1, 0]
 
+    let lum = luma(
+      (src[centerIdx] ?? 0) / 255,
+      (src[centerIdx + 1] ?? 0) / 255,
+      (src[centerIdx + 2] ?? 0) / 255,
+    )
+    if (lumBuf && alphaBuf) {
+      let num = 0
+      let den = 0
+      for (let oy = -1; oy <= 1; oy += 1) {
+        const wy = oy === 0 ? 2 : 1
+        let cy = Math.floor(py + oy * stepPx + 0.5)
+        if (cy < 0 || cy >= height) {
+          if (clearOutside) continue
+          cy = cy < 0 ? 0 : height - 1
+        }
+        const rowOff = cy * width
+        for (let ox = -1; ox <= 1; ox += 1) {
+          let cx = Math.floor(px + ox * stepPx + 0.5)
+          if (cx < 0 || cx >= width) {
+            if (clearOutside) continue
+            cx = cx < 0 ? 0 : width - 1
+          }
+          const slot = rowOff + cx
+          const ta = alphaBuf[slot]!
+          if (ta > 0) {
+            const wx = ox === 0 ? 2 : 1
+            const wa = wx * wy * ta
+            num += wa * lumBuf[slot]!
+            den += wa
+          }
+        }
+      }
+      if (den > 0.0001) lum = num / den
+    }
+    return [lum, centerA]
+  }
+
+  const plateTone = (lum: number, u: number, v: number, salt: number) => {
+    let t = clamp01((lum - 0.5 + bias) * gain + 0.5)
+    if (g > 0) {
+      const edgeNoise =
+        valueNoise(u * 260 + salt * 19.3, v * 260 + salt * 41.7) -
+        0.5 +
+        0.4 * (hash12(Math.floor(u * GRAIN_CELLS) + salt * 53, Math.floor(v * GRAIN_CELLS) + salt * 17) - 0.5)
+      t = clamp01(t + edgeNoise * g * 0.14)
+    }
+    return t
+  }
+
+  for (let y = 0; y < height; y += 1) {
+    const v = (y + 0.5) / longSide
     for (let x = 0; x < width; x += 1) {
       const origIndex = (y * width + x) * 4
       const origA = (src[origIndex + 3] ?? 0) / 255
       const clearOutside = origA <= 0.75
-      const imgX = x - totalDx
-      const centerIdx = texelIndex(source, imgX, y, clearOutside)
-      const centerA = centerIdx >= 0 ? (src[centerIdx + 3] ?? 0) / 255 : 0
-      if (centerA <= 0) {
+      const u = (x + 0.5) / longSide
+
+      const [lum0, a0] = samplePlate(x, y, clearOutside)
+      const [lum1, a1] = shiftPx > 0 ? samplePlate(x - shift1X, y - shift1Y, clearOutside) : [lum0, a0]
+      const [lum2, a2] = hasPlate2 ? (shiftPx > 0 ? samplePlate(x - shift2X, y - shift2Y, clearOutside) : [lum0, a0]) : [1, 0]
+
+      const cov0 = a0 > 0 ? a0 * (1 - smoothstep(c0 - stepEdge, c0 + stepEdge, plateTone(lum0, u, v, 0))) : 0
+      const cov1 = a1 > 0 ? a1 * (1 - smoothstep(c1 - stepEdge, c1 + stepEdge, plateTone(lum1, u, v, 1))) : 0
+      const cov2 =
+        hasPlate2 && a2 > 0 ? a2 * (1 - smoothstep(c2 - stepEdge, c2 + stepEdge, plateTone(lum2, u, v, 2))) : 0
+
+      const outA = Math.max(origA, cov0, cov1, cov2)
+      if (outA <= 0) {
         image.data[origIndex] = 0
         image.data[origIndex + 1] = 0
         image.data[origIndex + 2] = 0
@@ -521,88 +567,21 @@ export function screenprintImageData(
         continue
       }
 
-      let lum = luma(
-        (src[centerIdx] ?? 0) / 255,
-        (src[centerIdx + 1] ?? 0) / 255,
-        (src[centerIdx + 2] ?? 0) / 255,
-      )
-      if (lumBuf && alphaBuf) {
-        const stepPx = 0.5 * smoothR
-        let num = 0
-        let den = 0
-        for (let oy = -2; oy <= 2; oy += 1) {
-          const wy = oy === 0 ? 6 : oy === -1 || oy === 1 ? 4 : 1
-          let cy = Math.floor(y + oy * stepPx + 0.5)
-          if (cy < 0 || cy >= height) {
-            if (clearOutside) continue
-            cy = cy < 0 ? 0 : height - 1
-          }
-          const rowOff = cy * width
-          for (let ox = -2; ox <= 2; ox += 1) {
-            let cx = Math.floor(imgX + ox * stepPx + 0.5)
-            if (cx < 0 || cx >= width) {
-              if (clearOutside) continue
-              cx = cx < 0 ? 0 : width - 1
-            }
-            const slot = rowOff + cx
-            const ta = alphaBuf[slot]!
-            if (ta > 0) {
-              const wx = ox === 0 ? 6 : ox === -1 || ox === 1 ? 4 : 1
-              const wa = wx * wy * ta
-              num += wa * lumBuf[slot]!
-              den += wa
-            }
-          }
-        }
-        if (den > 0.0001) lum = num / den
-      }
+      let rem = outA
+      const w0 = Math.min(rem, cov0)
+      rem -= w0
+      const w1 = Math.min(rem, cov1)
+      rem -= w1
+      const w2 = Math.min(rem, cov2)
+      const w3 = rem - w2
 
-      let t = clamp01((lum - 0.5 + bias) * gain + 0.5)
-      if (framesMode > 0) {
-        const frameX = Math.min(width - 1, Math.max(0, x - coarseDx))
-        const inset = Math.min(Math.min(frameX, width - 1 - frameX), Math.min(y, height - 1 - y)) / minSide
-        let parity: number
-        if (framesMode === 1) {
-          parity = 1 - smoothstep(0.075 - aa, 0.075 + aa, inset)
-        } else if (framesMode === 2) {
-          parity = frameBand(inset, 0.032, 0.115, aa)
-        } else if (framesMode === 3) {
-          parity = frameBand(inset, 0.03, 0.11, aa) + frameBand(inset, 0.19, 0.255, aa)
-        } else {
-          parity =
-            frameBand(inset, 0.025, 0.085, aa) +
-            frameBand(inset, 0.145, 0.205, aa) +
-            frameBand(inset, 0.265, 0.32, aa) +
-            frameBand(inset, 0.375, 0.42, aa)
-        }
-        t = clamp01(t - clamp01(parity) * 0.34)
-      }
-
-      const u = (x + 0.5) / longSide
-      if (g > 0) {
-        const edgeNoise =
-          valueNoise(u * 280, v * 280) -
-          0.5 +
-          0.4 * (hash12(Math.floor(u * GRAIN_CELLS), Math.floor(v * GRAIN_CELLS)) - 0.5)
-        t = clamp01(t + edgeNoise * g * 0.14)
-      }
-
-      const s1 = smoothstep(c0 - stepEdge, c0 + stepEdge, t)
-      const s2 = smoothstep(c1 - stepEdge, c1 + stepEdge, t)
-      const s3 = smoothstep(c2 - stepEdge, c2 + stepEdge, t)
-      let r = ink0[0] + (ink1[0] - ink0[0]) * s1
-      let gr = ink0[1] + (ink1[1] - ink0[1]) * s1
-      let b = ink0[2] + (ink1[2] - ink0[2]) * s1
-      r = r + (ink2[0] - r) * s2
-      gr = gr + (ink2[1] - gr) * s2
-      b = b + (ink2[2] - b) * s2
-      r = r + (ink3[0] - r) * s3
-      gr = gr + (ink3[1] - gr) * s3
-      b = b + (ink3[2] - b) * s3
+      let r = (ink0[0] * w0 + ink1[0] * w1 + ink2[0] * w2 + ink3[0] * w3) / outA
+      let gr = (ink0[1] * w0 + ink1[1] * w1 + ink2[1] * w2 + ink3[1] * w3) / outA
+      let b = (ink0[2] * w0 + ink1[2] * w1 + ink2[2] * w2 + ink3[2] * w3) / outA
 
       if (g > 0) {
         const paperTooth =
-          (hash12(Math.floor(u * GRAIN_CELLS) + 37, Math.floor(v * GRAIN_CELLS) + 91) - 0.5) * 0.1 * g
+          (hash12(Math.floor(u * GRAIN_CELLS) + 37, Math.floor(v * GRAIN_CELLS) + 91) - 0.5) * 0.09 * g
         r = clamp01(r + paperTooth)
         gr = clamp01(gr + paperTooth)
         b = clamp01(b + paperTooth)
@@ -611,7 +590,7 @@ export function screenprintImageData(
       image.data[origIndex] = r * 255
       image.data[origIndex + 1] = gr * 255
       image.data[origIndex + 2] = b * 255
-      image.data[origIndex + 3] = centerA * 255
+      image.data[origIndex + 3] = outA * 255
     }
   }
 }
@@ -831,101 +810,89 @@ const SCREENPRINT_SOURCE = `${PRELUDE}
   uniform vec3 uCuts;
   uniform float uContrast;
   uniform float uBalance;
-  uniform float uFrames;
-  uniform float uSlip;
+  uniform float uOffset;
   uniform float uGrain;
 
-  float frameBand(float inset, float a, float b, float aa) {
-    return smoothstep(a - aa, a + aa, inset) * (1.0 - smoothstep(b - aa, b + aa, inset));
-  }
-  void main() {
-    vec2 p = pixelCoord();
-    vec2 size = texSize();
-    float longSide = max(max(size.x, size.y), 1.0);
-    float minSide = max(min(size.x, size.y), 1.0);
-    float vy = (p.y + 0.5) / max(size.y, 1.0);
-    float coarseDx = 0.0;
-    float fineDx = 0.0;
-    if (uSlip > 0.0) {
-      float blockId = floor(vy * 18.0 + valueNoise(vec2(0.0, vy * 9.0)) * 1.6);
-      float sway = hash12(vec2(blockId, 4.1)) * 2.0 - 1.0;
-      coarseDx = sway * sway * sway * uSlip * size.x * 0.14;
-      float rowId = floor(vy * 110.0);
-      float fineMask = step(0.72, hash12(vec2(rowId, 17.3)));
-      fineDx = fineMask * (hash12(vec2(rowId, 29.7)) * 2.0 - 1.0) * uSlip * size.x * 0.22;
-    }
-    float imgX = p.x - coarseDx - fineDx;
-    float origA = texelOrClear(p).a;
-    bool clampEdge = origA > 0.75;
-    vec4 center = clampEdge ? texel(vec2(imgX, p.y)) : texelOrClear(vec2(imgX, p.y));
-    if (center.a <= 0.0) {
-      gl_FragColor = vec4(0.0);
-      return;
-    }
-
+  vec2 samplePlate(vec2 sp, float stepPx, bool clampEdge) {
+    vec4 center = clampEdge ? texel(sp) : texelOrClear(sp);
+    if (center.a <= 0.0) return vec2(1.0, 0.0);
     float lum = luma(center.rgb);
-    float smoothR = 0.0031 * longSide;
-    if (smoothR >= 0.5) {
-      float stepPx = 0.5 * smoothR;
+    if (stepPx >= 0.35) {
       float num = 0.0;
       float den = 0.0;
-      for (int oy = -2; oy <= 2; oy++) {
+      for (int oy = -1; oy <= 1; oy++) {
         float fy = float(oy);
-        float wy = oy == 0 ? 6.0 : (oy == -1 || oy == 1 ? 4.0 : 1.0);
-        for (int ox = -2; ox <= 2; ox++) {
+        float wy = oy == 0 ? 2.0 : 1.0;
+        for (int ox = -1; ox <= 1; ox++) {
           float fx = float(ox);
-          float wx = ox == 0 ? 6.0 : (ox == -1 || ox == 1 ? 4.0 : 1.0);
-          float w = wx * wy;
-          vec2 sp = vec2(imgX + fx * stepPx, p.y + fy * stepPx);
-          vec4 tap = clampEdge ? texel(sp) : texelOrClear(sp);
-          float wa = w * tap.a;
+          float wx = ox == 0 ? 2.0 : 1.0;
+          vec2 tp = sp + vec2(fx * stepPx, fy * stepPx);
+          vec4 tap = clampEdge ? texel(tp) : texelOrClear(tp);
+          float wa = wx * wy * tap.a;
           num += wa * luma(tap.rgb);
           den += wa;
         }
       }
       if (den > 0.0001) lum = num / den;
     }
+    return vec2(lum, center.a);
+  }
 
+  float plateTone(float lum, vec2 uv, float salt) {
     float gain = 1.0 + uContrast * 2.0;
     float t = clamp((lum - 0.5 + uBalance) * gain + 0.5, 0.0, 1.0);
-    if (uFrames > 0.5) {
-      float frameX = clamp(p.x - coarseDx, 0.0, size.x - 1.0);
-      float inset = min(min(frameX, size.x - 1.0 - frameX), min(p.y, size.y - 1.0 - p.y)) / minSide;
-      float aa = max(1.5 / minSide, 0.0001);
-      float parity = 0.0;
-      if (uFrames < 1.5) {
-        parity = 1.0 - smoothstep(0.075 - aa, 0.075 + aa, inset);
-      } else if (uFrames < 2.5) {
-        parity = frameBand(inset, 0.032, 0.115, aa);
-      } else if (uFrames < 3.5) {
-        parity = frameBand(inset, 0.03, 0.11, aa) + frameBand(inset, 0.19, 0.255, aa);
-      } else {
-        parity = frameBand(inset, 0.025, 0.085, aa)
-          + frameBand(inset, 0.145, 0.205, aa)
-          + frameBand(inset, 0.265, 0.32, aa)
-          + frameBand(inset, 0.375, 0.42, aa);
-      }
-      t = clamp(t - clamp(parity, 0.0, 1.0) * 0.34, 0.0, 1.0);
-    }
-
-    vec2 uv = (p + 0.5) / longSide;
     if (uGrain > 0.0) {
-      float edgeNoise = (valueNoise(uv * 280.0) - 0.5)
-        + 0.4 * (hash12(floor(uv * ${GRAIN_CELLS.toFixed(1)})) - 0.5);
+      float edgeNoise = (valueNoise(uv * 260.0 + vec2(salt * 19.3, salt * 41.7)) - 0.5)
+        + 0.4 * (hash12(floor(uv * ${GRAIN_CELLS.toFixed(1)}) + vec2(salt * 53.0, salt * 17.0)) - 0.5);
       t = clamp(t + edgeNoise * uGrain * 0.14, 0.0, 1.0);
     }
+    return t;
+  }
+
+  void main() {
+    vec2 p = pixelCoord();
+    vec2 size = texSize();
+    float longSide = max(max(size.x, size.y), 1.0);
+    float stepPx = 0.0018 * longSide;
+    float shiftPx = uOffset * 0.015 * longSide;
+    vec2 shift1 = vec2(0.82 * shiftPx, 0.57 * shiftPx);
+    vec2 shift2 = vec2(-0.58 * shiftPx, -0.42 * shiftPx);
+    bool hasPlate2 = uCuts.z <= 1.0;
+    vec2 uv = (p + 0.5) / longSide;
+
+    float origA = texelOrClear(p).a;
+    bool clampEdge = origA > 0.75;
+    vec2 p0 = samplePlate(p, stepPx, clampEdge);
+    vec2 p1 = shiftPx > 0.0 ? samplePlate(p - shift1, stepPx, clampEdge) : p0;
+    vec2 p2 = hasPlate2 ? (shiftPx > 0.0 ? samplePlate(p - shift2, stepPx, clampEdge) : p0) : vec2(1.0, 0.0);
 
     float e = 0.014;
-    vec3 ink = uInk0;
-    ink = mix(ink, uInk1, smoothstep(uCuts.x - e, uCuts.x + e, t));
-    ink = mix(ink, uInk2, smoothstep(uCuts.y - e, uCuts.y + e, t));
-    ink = mix(ink, uInk3, smoothstep(uCuts.z - e, uCuts.z + e, t));
+    float cov0 = p0.y > 0.0 ? p0.y * (1.0 - smoothstep(uCuts.x - e, uCuts.x + e, plateTone(p0.x, uv, 0.0))) : 0.0;
+    float cov1 = p1.y > 0.0 ? p1.y * (1.0 - smoothstep(uCuts.y - e, uCuts.y + e, plateTone(p1.x, uv, 1.0))) : 0.0;
+    float cov2 = (hasPlate2 && p2.y > 0.0)
+      ? p2.y * (1.0 - smoothstep(uCuts.z - e, uCuts.z + e, plateTone(p2.x, uv, 2.0)))
+      : 0.0;
 
+    float outA = max(origA, max(cov0, max(cov1, cov2)));
+    if (outA <= 0.0) {
+      gl_FragColor = vec4(0.0);
+      return;
+    }
+
+    float rem = outA;
+    float w0 = min(rem, cov0);
+    rem -= w0;
+    float w1 = min(rem, cov1);
+    rem -= w1;
+    float w2 = min(rem, cov2);
+    float w3 = rem - w2;
+
+    vec3 ink = (uInk0 * w0 + uInk1 * w1 + uInk2 * w2 + uInk3 * w3) / outA;
     if (uGrain > 0.0) {
-      float paperTooth = (hash12(floor(uv * ${GRAIN_CELLS.toFixed(1)}) + vec2(37.0, 91.0)) - 0.5) * 0.1 * uGrain;
+      float paperTooth = (hash12(floor(uv * ${GRAIN_CELLS.toFixed(1)}) + vec2(37.0, 91.0)) - 0.5) * 0.09 * uGrain;
       ink = clamp(ink + paperTooth, 0.0, 1.0);
     }
-    gl_FragColor = vec4(ink, center.a);
+    gl_FragColor = vec4(ink, outA);
   }
 `
 
@@ -1099,8 +1066,7 @@ type ScreenprintProps = {
   palette: number
   contrast: number
   balance: number
-  frames: number
-  slip: number
+  offset: number
   grain: number
 }
 
@@ -1108,8 +1074,7 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
   declare palette: number
   declare contrast: number
   declare balance: number
-  declare frames: number
-  declare slip: number
+  declare offset: number
   declare grain: number
 
   static type = 'Screenprint'
@@ -1117,8 +1082,7 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
     palette: 0,
     contrast: 40,
     balance: 10,
-    frames: 0,
-    slip: 0,
+    offset: 0,
     grain: 25,
   }
   static uniformLocations = [
@@ -1129,8 +1093,7 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
     'uCuts',
     'uContrast',
     'uBalance',
-    'uFrames',
-    'uSlip',
+    'uOffset',
     'uGrain',
   ]
 
@@ -1139,7 +1102,7 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
   }
 
   applyTo2d({ imageData }: { imageData: ImageData }) {
-    screenprintImageData(imageData, this.palette, this.contrast, this.balance, this.frames, this.slip, this.grain)
+    screenprintImageData(imageData, this.palette, this.contrast, this.balance, this.offset, this.grain)
   }
 
   sendUniformData(gl: WebGLRenderingContext, uniformLocations: WebGLUniformMap) {
@@ -1154,11 +1117,7 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
       uniformLocations.uBalance,
       Math.max(-1, Math.min(1, (Number.isFinite(this.balance) ? this.balance : 10) / 100)) * 0.45,
     )
-    gl.uniform1f(
-      uniformLocations.uFrames,
-      Math.max(0, Math.min(4, Math.round(Number.isFinite(this.frames) ? this.frames : 0))),
-    )
-    gl.uniform1f(uniformLocations.uSlip, clamp01((Number.isFinite(this.slip) ? this.slip : 0) / 100))
+    gl.uniform1f(uniformLocations.uOffset, clamp01((Number.isFinite(this.offset) ? this.offset : 0) / 100))
     gl.uniform1f(uniformLocations.uGrain, clamp01((Number.isFinite(this.grain) ? this.grain : 0) / 100))
   }
 }

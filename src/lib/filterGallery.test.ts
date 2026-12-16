@@ -12,7 +12,7 @@ import {
 } from './filterGallery'
 import { PIXEL_PARAMS } from './filterPreview'
 import { FX_KINDS } from './pixelFilters'
-import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_FRAME_MODES, SCREENPRINT_PALETTES } from './printFilters'
+import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_PALETTES } from './printFilters'
 
 const PRINT_PROCESS_PRESETS = [
   'halftone-dots',
@@ -22,9 +22,9 @@ const PRINT_PROCESS_PRESETS = [
   'dither',
   'dither-chunky',
   'screenprint',
-  'screenprint-frame',
-  'screenprint-nested',
-  'screenprint-slip',
+  'screenprint-overprint',
+  'screenprint-poster',
+  'screenprint-proof',
   'duotone-navy',
   'duotone-red',
   'rgb-split',
@@ -174,10 +174,7 @@ describe('filterGallery', () => {
     expect(formatFilterParam(palette, 1)).toBe('Navy / Cream')
     const screenprintPal = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
     expect(screenprintPal.max).toBe(SCREENPRINT_PALETTES.length - 1)
-    expect(formatFilterParam(screenprintPal, 1)).toBe('Acid Lavender')
-    const screenprintFrames = paramDefsForFx('screenprint').find((def) => def.key === 'frames')!
-    expect(screenprintFrames.max).toBe(SCREENPRINT_FRAME_MODES.length - 1)
-    expect(formatFilterParam(screenprintFrames, 3)).toBe('Nested')
+    expect(formatFilterParam(screenprintPal, 1)).toBe('Pine / Chartreuse')
     expect(new Set(RISO_INKS.map((pair) => pair.name)).size).toBe(RISO_INKS.length)
     expect(new Set(DUOTONE_PALETTES.map((pair) => pair.name)).size).toBe(DUOTONE_PALETTES.length)
     expect(new Set(SCREENPRINT_PALETTES.map((pair) => pair.name)).size).toBe(SCREENPRINT_PALETTES.length)
@@ -214,19 +211,19 @@ describe('filterGallery', () => {
 
     const screenprintPalette = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
     expect(screenprintPalette.swatches).toHaveLength(6)
-    expect(screenprintPalette.labels?.[2]).toBe('Kraft / Orange')
-    expect(screenprintPalette.labels?.[3]).toBe('Fluoro / Grey')
-    for (const index of [0, 1, 4, 5]) {
+    expect(screenprintPalette.labels?.[2]).toBe('Indigo / Terracotta')
+    expect(screenprintPalette.labels?.[4]).toBe('Slate / Seafoam')
+    for (const index of [0, 1, 3, 5]) {
       expect(screenprintPalette.swatches?.[index]).toHaveLength(4)
       expect(screenprintPalette.swatches?.[index]).toEqual(SCREENPRINT_PALETTES[index]!.inks)
     }
-    for (const index of [2, 3]) {
+    for (const index of [2, 4]) {
       expect(screenprintPalette.swatches?.[index]).toHaveLength(3)
       expect(screenprintPalette.swatches?.[index]).toEqual(SCREENPRINT_PALETTES[index]!.inks.slice(0, 3))
       expect(new Set(screenprintPalette.swatches?.[index]).size).toBe(3)
     }
 
-    const screenprintFrames = paramDefsForFx('screenprint').find((def) => def.key === 'frames')!
-    expect(screenprintFrames.swatches).toBeUndefined()
+    const screenprintOffset = paramDefsForFx('screenprint').find((def) => def.key === 'offset')!
+    expect(screenprintOffset.swatches).toBeUndefined()
   })
 })

@@ -59,7 +59,7 @@ describe('filterPreview sizing', () => {
     })
     const duotone = { palette: 1, contrast: 30 }
     expect(scalePreviewParams('duotone', duotone, 0.25)).toBe(duotone)
-    const screenprint = { palette: 2, contrast: 50, balance: 0, frames: 3, slip: 65, grain: 25 }
+    const screenprint = { palette: 2, contrast: 50, balance: 0, offset: 45, grain: 25 }
     expect(scalePreviewParams('screenprint', screenprint, 0.25)).toBe(screenprint)
   })
 

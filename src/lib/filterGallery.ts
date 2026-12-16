@@ -1,11 +1,6 @@
 import type { FxKind } from './pixelFilters'
 import { isFxKind } from './pixelFilters'
-import {
-  DUOTONE_PALETTES,
-  RISO_INKS,
-  SCREENPRINT_FRAME_MODES,
-  SCREENPRINT_PALETTES,
-} from './printFilters'
+import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_PALETTES } from './printFilters'
 import type { TreatmentType } from './treatments'
 
 export type FilterCategory =
@@ -102,20 +97,12 @@ const SCREENPRINT_PALETTE: FilterParamDef = {
   swatches: SCREENPRINT_PALETTES.map((palette) => (palette.cuts[2] > 1 ? palette.inks.slice(0, 3) : palette.inks)),
 }
 const TONE_BALANCE: FilterParamDef = { key: 'balance', label: 'Balance', min: -100, max: 100 }
-const SCREENPRINT_FRAMES: FilterParamDef = {
-  key: 'frames',
-  label: 'Frames',
-  min: 0,
-  max: SCREENPRINT_FRAME_MODES.length - 1,
-  labels: SCREENPRINT_FRAME_MODES,
-}
-const SCREENPRINT_SLIP: FilterParamDef = { key: 'slip', label: 'Slip', min: 0, max: 100, format: 'percent' }
+const SCREENPRINT_OFFSET: FilterParamDef = { key: 'offset', label: 'Misregister', min: 0, max: 100, format: 'percent' }
 const SCREENPRINT_PARAMS: FilterParamDef[] = [
   SCREENPRINT_PALETTE,
   TONE_CONTRAST,
   TONE_BALANCE,
-  SCREENPRINT_FRAMES,
-  SCREENPRINT_SLIP,
+  SCREENPRINT_OFFSET,
   RISO_GRAIN,
 ]
 const SPLIT_DISTANCE: FilterParamDef = { key: 'distance', label: 'Distance', min: 0, max: 120 }
@@ -377,36 +364,36 @@ const CARSON_PRESETS: FilterPreset[] = [
     'Screenprint',
     'print',
     'screenprint',
-    { palette: 0, contrast: 40, balance: 10, frames: 0, slip: 0, grain: 25 },
+    { palette: 0, contrast: 40, balance: 10, offset: 0, grain: 25 },
     SCREENPRINT_PARAMS,
-    'Flat multi-ink separation with bright contour bands over paper.',
+    'Flat multi-ink silkscreen separation over paper stock.',
   ),
   fx(
-    'screenprint-frame',
-    'Acid frame',
+    'screenprint-overprint',
+    'Off-register',
     'print',
     'screenprint',
-    { palette: 1, contrast: 35, balance: 15, frames: 1, slip: 0, grain: 25 },
+    { palette: 1, contrast: 38, balance: 12, offset: 45, grain: 30 },
     SCREENPRINT_PARAMS,
-    'Four-ink print with an inset tonal border the subject breaks across.',
+    'Four-ink silkscreen with shifted midtone and shadow plates.',
   ),
   fx(
-    'screenprint-nested',
-    'Nested print',
+    'screenprint-poster',
+    'Gig poster',
     'print',
     'screenprint',
-    { palette: 2, contrast: 40, balance: 15, frames: 3, slip: 0, grain: 25 },
+    { palette: 2, contrast: 55, balance: 12, offset: 25, grain: 45 },
     SCREENPRINT_PARAMS,
-    'Concentric alternating matte frames under hard three-ink separation.',
+    'Hard three-ink poster pull with heavy contrast and dry screen grain.',
   ),
   fx(
-    'screenprint-slip',
-    'Torn print',
+    'screenprint-proof',
+    'Press proof',
     'print',
     'screenprint',
-    { palette: 4, contrast: 35, balance: 20, frames: 4, slip: 65, grain: 30 },
+    { palette: 5, contrast: 32, balance: 5, offset: 65, grain: 35 },
     SCREENPRINT_PARAMS,
-    'Nested frames and scan strips sheared sideways before inking.',
+    'Loose press-check separation with wide plate drift across four inks.',
   ),
   {
     id: 'decay-fresh',

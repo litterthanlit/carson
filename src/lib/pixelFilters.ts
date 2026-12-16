@@ -647,8 +647,7 @@ export function buildFxFilters(kind: FxKind, params: Record<string, number>): Fa
           palette: clampInt(params.palette ?? 0, 0, 99),
           contrast: clampNum(params.contrast ?? 40, 0, 100),
           balance: clampNum(params.balance ?? 10, -100, 100),
-          frames: clampInt(params.frames ?? 0, 0, 4),
-          slip: clampNum(params.slip ?? 0, 0, 100),
+          offset: clampNum(params.offset ?? 0, 0, 100),
           grain: clampNum(params.grain ?? 25, 0, 100),
         }),
       ])
