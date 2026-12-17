@@ -443,6 +443,21 @@ export function scanLinesImageData(image: ImageBuffer, spacing: number, darkness
   }
 }
 
+// Round relative sample positions once, before adding pixel coordinates. For example,
+// 162 - 0.500004 rounds to 161.5 in float32, moving the plate by a pixel in WebGL.
+function screenprintTaps(longSide: number, offset: number) {
+  const shift = clamp01((Number.isFinite(offset) ? offset : 0) / 100) * 0.015 * longSide
+  const step = 0.0018 * longSide
+  const axis = (delta: number) => [Math.round(delta - step), Math.round(delta), Math.round(delta + step)]
+  return {
+    base: axis(0),
+    x1: axis(-0.82 * shift),
+    y1: axis(-0.57 * shift),
+    x2: axis(0.58 * shift),
+    y2: axis(0.42 * shift),
+  }
+}
+
 export function screenprintImageData(
   image: ImageBuffer,
   palette: number,
@@ -463,15 +478,10 @@ export function screenprintImageData(
   const hasPlate2 = c2 <= 1.0
   const gain = 1 + clamp01((Number.isFinite(contrast) ? contrast : 24) / 100) * 2
   const bias = Math.max(-1, Math.min(1, (Number.isFinite(balance) ? balance : 4) / 100)) * 0.45
-  const off = clamp01((Number.isFinite(offset) ? offset : 0) / 100)
   const g = clamp01((Number.isFinite(grain) ? grain : 0) / 100)
   const longSide = Math.max(width, height, 1)
   const stepPx = 0.0018 * longSide
-  const shiftPx = off * 0.015 * longSide
-  const shift1X = 0.82 * shiftPx
-  const shift1Y = 0.57 * shiftPx
-  const shift2X = -0.58 * shiftPx
-  const shift2Y = -0.42 * shiftPx
+  const taps = screenprintTaps(longSide, offset)
   const stepEdge = 0.014
 
   let lumBuf: Float32Array | null = null
@@ -487,8 +497,10 @@ export function screenprintImageData(
     }
   }
 
-  const samplePlate = (px: number, py: number, clearOutside: boolean): [number, number] => {
-    const centerIdx = texelIndex(source, px, py, clearOutside)
+  // The unshifted stock supplies the original alpha. Off-canvas plates contribute
+  // no ink, even when the destination happens to be opaque.
+  const samplePlate = (x: number, y: number, dx: number[], dy: number[]): [number, number] => {
+    const centerIdx = texelIndex(source, x + dx[1]!, y + dy[1]!, true)
     const centerA = centerIdx >= 0 ? (src[centerIdx + 3] ?? 0) / 255 : 0
     if (centerIdx < 0 || centerA <= 0) return [1, 0]
 
@@ -502,18 +514,12 @@ export function screenprintImageData(
       let den = 0
       for (let oy = -1; oy <= 1; oy += 1) {
         const wy = oy === 0 ? 2 : 1
-        let cy = Math.floor(py + oy * stepPx + 0.5)
-        if (cy < 0 || cy >= height) {
-          if (clearOutside) continue
-          cy = cy < 0 ? 0 : height - 1
-        }
+        const cy = y + dy[oy + 1]!
+        if (cy < 0 || cy >= height) continue
         const rowOff = cy * width
         for (let ox = -1; ox <= 1; ox += 1) {
-          let cx = Math.floor(px + ox * stepPx + 0.5)
-          if (cx < 0 || cx >= width) {
-            if (clearOutside) continue
-            cx = cx < 0 ? 0 : width - 1
-          }
+          const cx = x + dx[ox + 1]!
+          if (cx < 0 || cx >= width) continue
           const slot = rowOff + cx
           const ta = alphaBuf[slot]!
           if (ta > 0) {
@@ -545,20 +551,18 @@ export function screenprintImageData(
     const v = (y + 0.5) / longSide
     for (let x = 0; x < width; x += 1) {
       const origIndex = (y * width + x) * 4
-      const origA = (src[origIndex + 3] ?? 0) / 255
-      const clearOutside = origA <= 0.75
       const u = (x + 0.5) / longSide
-
-      const [lum0, a0] = samplePlate(x, y, clearOutside)
-      const [lum1, a1] = shiftPx > 0 ? samplePlate(x - shift1X, y - shift1Y, clearOutside) : [lum0, a0]
-      const [lum2, a2] = hasPlate2 ? (shiftPx > 0 ? samplePlate(x - shift2X, y - shift2Y, clearOutside) : [lum0, a0]) : [1, 0]
+      const base = samplePlate(x, y, taps.base, taps.base)
+      const [lum0, a0] = base
+      const [lum1, a1] = offset > 0 ? samplePlate(x, y, taps.x1, taps.y1) : base
+      const [lum2, a2] = hasPlate2 && offset > 0 ? samplePlate(x, y, taps.x2, taps.y2) : base
 
       const cov0 = a0 > 0 ? a0 * (1 - smoothstep(c0 - stepEdge, c0 + stepEdge, plateTone(lum0, u, v, 0))) : 0
       const cov1 = a1 > 0 ? a1 * (1 - smoothstep(c1 - stepEdge, c1 + stepEdge, plateTone(lum1, u, v, 1))) : 0
       const cov2 =
         hasPlate2 && a2 > 0 ? a2 * (1 - smoothstep(c2 - stepEdge, c2 + stepEdge, plateTone(lum2, u, v, 2))) : 0
 
-      const outA = Math.max(origA, cov0, cov1, cov2)
+      const outA = Math.max(a0, cov0, cov1, cov2)
       if (outA <= 0) {
         image.data[origIndex] = 0
         image.data[origIndex + 1] = 0
@@ -810,24 +814,25 @@ const SCREENPRINT_SOURCE = `${PRELUDE}
   uniform vec3 uCuts;
   uniform float uContrast;
   uniform float uBalance;
-  uniform float uOffset;
+  uniform vec3 uBase;
+  uniform vec3 uX1;
+  uniform vec3 uY1;
+  uniform vec3 uX2;
+  uniform vec3 uY2;
   uniform float uGrain;
 
-  vec2 samplePlate(vec2 sp, float stepPx, bool clampEdge) {
-    vec4 center = clampEdge ? texel(sp) : texelOrClear(sp);
+  vec2 samplePlate(vec2 p, vec3 dx, vec3 dy, float stepPx) {
+    vec4 center = texelOrClear(p + vec2(dx.y, dy.y));
     if (center.a <= 0.0) return vec2(1.0, 0.0);
     float lum = luma(center.rgb);
     if (stepPx >= 0.35) {
       float num = 0.0;
       float den = 0.0;
       for (int oy = -1; oy <= 1; oy++) {
-        float fy = float(oy);
         float wy = oy == 0 ? 2.0 : 1.0;
         for (int ox = -1; ox <= 1; ox++) {
-          float fx = float(ox);
           float wx = ox == 0 ? 2.0 : 1.0;
-          vec2 tp = sp + vec2(fx * stepPx, fy * stepPx);
-          vec4 tap = clampEdge ? texel(tp) : texelOrClear(tp);
+          vec4 tap = texelOrClear(p + vec2(dx[ox + 1], dy[oy + 1]));
           float wa = wx * wy * tap.a;
           num += wa * luma(tap.rgb);
           den += wa;
@@ -854,17 +859,12 @@ const SCREENPRINT_SOURCE = `${PRELUDE}
     vec2 size = texSize();
     float longSide = max(max(size.x, size.y), 1.0);
     float stepPx = 0.0018 * longSide;
-    float shiftPx = uOffset * 0.015 * longSide;
-    vec2 shift1 = vec2(0.82 * shiftPx, 0.57 * shiftPx);
-    vec2 shift2 = vec2(-0.58 * shiftPx, -0.42 * shiftPx);
     bool hasPlate2 = uCuts.z <= 1.0;
     vec2 uv = (p + 0.5) / longSide;
 
-    float origA = texelOrClear(p).a;
-    bool clampEdge = origA > 0.75;
-    vec2 p0 = samplePlate(p, stepPx, clampEdge);
-    vec2 p1 = shiftPx > 0.0 ? samplePlate(p - shift1, stepPx, clampEdge) : p0;
-    vec2 p2 = hasPlate2 ? (shiftPx > 0.0 ? samplePlate(p - shift2, stepPx, clampEdge) : p0) : vec2(1.0, 0.0);
+    vec2 p0 = samplePlate(p, uBase, uBase, stepPx);
+    vec2 p1 = (uX1 == uBase && uY1 == uBase) ? p0 : samplePlate(p, uX1, uY1, stepPx);
+    vec2 p2 = (hasPlate2 && (uX2 != uBase || uY2 != uBase)) ? samplePlate(p, uX2, uY2, stepPx) : p0;
 
     float e = 0.014;
     float cov0 = p0.y > 0.0 ? p0.y * (1.0 - smoothstep(uCuts.x - e, uCuts.x + e, plateTone(p0.x, uv, 0.0))) : 0.0;
@@ -873,7 +873,7 @@ const SCREENPRINT_SOURCE = `${PRELUDE}
       ? p2.y * (1.0 - smoothstep(uCuts.z - e, uCuts.z + e, plateTone(p2.x, uv, 2.0)))
       : 0.0;
 
-    float outA = max(origA, max(cov0, max(cov1, cov2)));
+    float outA = max(p0.y, max(cov0, max(cov1, cov2)));
     if (outA <= 0.0) {
       gl_FragColor = vec4(0.0);
       return;
@@ -1093,7 +1093,11 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
     'uCuts',
     'uContrast',
     'uBalance',
-    'uOffset',
+    'uBase',
+    'uX1',
+    'uY1',
+    'uX2',
+    'uY2',
     'uGrain',
   ]
 
@@ -1103,6 +1107,13 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
 
   applyTo2d({ imageData }: { imageData: ImageData }) {
     screenprintImageData(imageData, this.palette, this.contrast, this.balance, this.offset, this.grain)
+  }
+
+  private longSide = 1
+
+  applyToWebGL(options: Parameters<filters.BaseFilter<string>['applyToWebGL']>[0]) {
+    this.longSide = Math.max(options.sourceWidth, options.sourceHeight, 1)
+    super.applyToWebGL(options)
   }
 
   sendUniformData(gl: WebGLRenderingContext, uniformLocations: WebGLUniformMap) {
@@ -1117,7 +1128,12 @@ export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintPr
       uniformLocations.uBalance,
       Math.max(-1, Math.min(1, (Number.isFinite(this.balance) ? this.balance : 4) / 100)) * 0.45,
     )
-    gl.uniform1f(uniformLocations.uOffset, clamp01((Number.isFinite(this.offset) ? this.offset : 0) / 100))
+    const taps = screenprintTaps(this.longSide, this.offset)
+    gl.uniform3fv(uniformLocations.uBase, taps.base)
+    gl.uniform3fv(uniformLocations.uX1, taps.x1)
+    gl.uniform3fv(uniformLocations.uY1, taps.y1)
+    gl.uniform3fv(uniformLocations.uX2, taps.x2)
+    gl.uniform3fv(uniformLocations.uY2, taps.y2)
     gl.uniform1f(uniformLocations.uGrain, clamp01((Number.isFinite(this.grain) ? this.grain : 0) / 100))
   }
 }

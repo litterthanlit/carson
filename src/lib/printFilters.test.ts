@@ -403,6 +403,24 @@ describe('screenprint', () => {
     expect(pixel(bar, 180, 180)[3]).toBe(0)
   })
 
+  it('moves edge ink off its original position without duplicating it on the stock', () => {
+    const inks = SCREENPRINT_PALETTES[2]!.inks
+    const stripe = paint(100, 100, (x) => x === 0 ? [95, 95, 95, 255] : [0, 0, 0, 0])
+    screenprintImageData(stripe, 2, 0, 0, 100, 0)
+    expect(pixel(stripe, 0, 50)).toEqual([...hexBytes(inks[3]), 255])
+    expect(pixel(stripe, 1, 50)).toEqual([...hexBytes(inks[1]), 255])
+    expect(pixel(stripe, 2, 50)[3]).toBe(0)
+  })
+
+  it('rounds a half-pixel plate shift consistently at both ends of a layer', () => {
+    const stripes = paint(16, 172, (_, y) => y === 1 || y === 161 ? [95, 95, 95, 255] : [0, 0, 0, 0])
+    screenprintImageData(stripes, 2, 0, 0, 34, 0)
+    for (const y of [2, 162]) {
+      expect(pixel(stripes, 8, y)).toEqual([...hexBytes(SCREENPRINT_PALETTES[2]!.inks[1]), 255])
+      expect(pixel(stripes, 8, y + 1)[3]).toBe(0)
+    }
+  })
+
   it('keeps transparent areas clear and avoids dark halos during pre-smoothing', () => {
     const clear = fill(24, 24, [0, 0, 0, 0])
     screenprintImageData(clear, 0, 45, 0, 100, 100)
