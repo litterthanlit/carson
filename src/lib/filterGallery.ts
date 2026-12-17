@@ -1,6 +1,8 @@
+import { GLYPH_MATRIX_MODES, SUBDIVISION_GUIDES } from './algorithmicFilters'
 import type { FxKind } from './pixelFilters'
 import { isFxKind } from './pixelFilters'
 import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_PALETTES } from './printFilters'
+import { newSeed } from './random'
 import type { TreatmentType } from './treatments'
 
 export type FilterCategory =
@@ -27,6 +29,13 @@ export type FilterParamDef = {
   labels?: readonly string[]
   /** Ink colours for each discrete palette index: value `i` displays `swatches[i]`. */
   swatches?: readonly (readonly string[])[]
+}
+
+export const GALLERY_PREVIEW_SEED = 42
+
+/** Keep the visible layout through Apply. Re-roll can still change it afterwards. */
+export function galleryApplySeed(kind: FxKind | undefined) {
+  return kind === 'glyph-matrix' || kind === 'subdivision' ? GALLERY_PREVIEW_SEED : newSeed()
 }
 
 export type FilterPreset = {
@@ -109,6 +118,25 @@ const SPLIT_DISTANCE: FilterParamDef = { key: 'distance', label: 'Distance', min
 const SCAN_SPACING: FilterParamDef = { key: 'spacing', label: 'Spacing', min: 4, max: 96 }
 const SCAN_DARKNESS: FilterParamDef = { key: 'darkness', label: 'Darkness', min: 0, max: 100, format: 'percent' }
 const SCAN_JITTER: FilterParamDef = { key: 'jitter', label: 'Jitter', min: 0, max: 100, format: 'percent' }
+const GLYPH_CELL: FilterParamDef = { key: 'cell', label: 'Cell size', min: 6, max: 64 }
+const GLYPH_COVERAGE: FilterParamDef = { key: 'coverage', label: 'Coverage', min: 0, max: 100, format: 'percent' }
+const GLYPH_MODE: FilterParamDef = {
+  key: 'mode',
+  label: 'Mode',
+  min: 0,
+  max: GLYPH_MATRIX_MODES.length - 1,
+  labels: GLYPH_MATRIX_MODES,
+}
+const SUBDIV_COLUMNS: FilterParamDef = { key: 'columns', label: 'Columns', min: 3, max: 18 }
+const SUBDIV_STRETCH: FilterParamDef = { key: 'stretch', label: 'Stretch', min: 0, max: 100, format: 'percent' }
+const SUBDIV_DROPOUTS: FilterParamDef = { key: 'dropouts', label: 'Dropouts', min: 0, max: 75, format: 'percent' }
+const SUBDIV_GUIDES: FilterParamDef = {
+  key: 'guides',
+  label: 'Guides',
+  min: 0,
+  max: SUBDIVISION_GUIDES.length - 1,
+  labels: SUBDIVISION_GUIDES,
+}
 
 function fx(
   id: string,
@@ -210,6 +238,24 @@ const PIXEL_PRESETS: FilterPreset[] = [
     { amount: 45 },
     [AMOUNT],
     'Soft blur, punchy color, posterized washes.',
+  ),
+  fx(
+    'subdivision',
+    'Subdivision',
+    'stylize',
+    'subdivision',
+    { columns: 7, stretch: 55, dropouts: 20, guides: 0 },
+    [SUBDIV_COLUMNS, SUBDIV_STRETCH, SUBDIV_DROPOUTS, SUBDIV_GUIDES],
+    'Irregular columns slice through the image, stretching cells into horizontal strata.',
+  ),
+  fx(
+    'subdivision-indexed',
+    'Indexed strata',
+    'stylize',
+    'subdivision',
+    { columns: 8, stretch: 50, dropouts: 35, guides: 2 },
+    [SUBDIV_COLUMNS, SUBDIV_STRETCH, SUBDIV_DROPOUTS, SUBDIV_GUIDES],
+    'Subdivided pixel strata framed by hairline rules and sparse corner coordinates.',
   ),
   fx('brightness', 'Brightness', 'color', 'brightness', { amount: 12 }, [SIGNED], 'Lift or drop luminance.'),
   fx('contrast', 'Contrast', 'color', 'contrast', { amount: 18 }, [SIGNED], 'Expand or compress tonal range.'),
@@ -358,6 +404,24 @@ const CARSON_PRESETS: FilterPreset[] = [
     { scale: 18, threshold: 55 },
     [DITHER_SCALE, DITHER_THRESHOLD],
     'Big 1-bit cells: bitmap type off a fax.',
+  ),
+  fx(
+    'glyph-matrix',
+    'Glyph matrix',
+    'print',
+    'glyph-matrix',
+    { cell: 18, coverage: 100, contrast: 35, mode: 0 },
+    [GLYPH_CELL, GLYPH_COVERAGE, TONE_CONTRAST, GLYPH_MODE],
+    'Stepped square, pinhole and hollow-box bitmap grid in black ink.',
+  ),
+  fx(
+    'glyph-matrix-cloud',
+    'Pixel cloud',
+    'print',
+    'glyph-matrix',
+    { cell: 16, coverage: 48, contrast: 25, mode: 1 },
+    [GLYPH_CELL, GLYPH_COVERAGE, TONE_CONTRAST, GLYPH_MODE],
+    'An organic patch dissolves into color-preserving bitmap glyphs.',
   ),
   fx(
     'screenprint',

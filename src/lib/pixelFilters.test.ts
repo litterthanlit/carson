@@ -106,6 +106,8 @@ describe('pixelFilters', () => {
       ['halftone-dots', { cell: 28, angle: 45, contrast: 25 }, 'HalftoneDots'],
       ['risograph', { inks: 0, offset: 20, grain: 35 }, 'Risograph'],
       ['dither', { scale: 8, threshold: 50 }, 'BayerDither'],
+      ['glyph-matrix', { cell: 18, coverage: 100, contrast: 35, mode: 0 }, 'GlyphMatrix'],
+      ['subdivision', { columns: 7, stretch: 55, dropouts: 20, guides: 0 }, 'Subdivision'],
       ['rgb-split', { distance: 16, angle: 0 }, 'RgbSplit'],
       ['scan-lines', { spacing: 24, darkness: 55, jitter: 20 }, 'ScanLines'],
       ['screenprint', { palette: 0, contrast: 45, balance: 0, offset: 0, grain: 25 }, 'Screenprint'],
@@ -123,6 +125,9 @@ describe('pixelFilters', () => {
   it('keeps fractional pixel params, which arrive scaled down for previews', () => {
     const [dots] = buildFxFilters('halftone-dots', { cell: 4.4, angle: 45, contrast: 25 })
     expect((dots as unknown as { cell: number }).cell).toBeCloseTo(4.4)
+    const [glyph] = buildFxFilters('glyph-matrix', { cell: 3.6, coverage: 60, contrast: 25, mode: 1 }, 99)
+    expect((glyph as unknown as { cell: number }).cell).toBeCloseTo(3.6)
+    expect((glyph as unknown as { seed: number }).seed).toBe(99)
     const [split] = buildFxFilters('rgb-split', { distance: 2.5, angle: 0 })
     expect((split as unknown as { distance: number }).distance).toBeCloseTo(2.5)
   })
@@ -134,6 +139,9 @@ describe('pixelFilters', () => {
       'Screenprint·Tokiwa / Sora',
     )
     expect(fxChipLabel('halftone-dots', { cell: 28, angle: 45, contrast: 25 })).toBe('Dots·28')
+    expect(fxChipLabel('glyph-matrix', { cell: 16, coverage: 60, contrast: 25, mode: 1 })).toBe('Glyph matrix·Color')
+    expect(fxChipLabel('subdivision', { columns: 7, stretch: 55, dropouts: 20, guides: 0 })).toBe('Subdivision·7')
+    expect(fxChipLabel('subdivision', { columns: 8, stretch: 50, dropouts: 35, guides: 2 })).toBe('Subdivision·Indexed')
     expect(fxChipLabel('threshold', { level: 62 })).toBe('Threshold·62')
     expect(fxChipLabel('threshold', {})).toBe('Threshold')
   })

@@ -260,7 +260,7 @@ import { TreatmentChips } from './components/TreatmentChips'
 import { OnboardingCoach } from './components/OnboardingCoach'
 import type { TexturePlacement } from './components/TextureGalleryModal'
 import type { FilterPreset } from './lib/filterGallery'
-import { paramsForTreatment } from './lib/filterGallery'
+import { galleryApplySeed, paramsForTreatment } from './lib/filterGallery'
 import { snapshotObjectToImage } from './lib/rasterizeLayer'
 import { coverScale, texturePlacementTransform, textureUrl } from './lib/textureGallery'
 import type { PosterSnapshot } from './lib/texturePreview'
@@ -4471,7 +4471,7 @@ function App() {
       preset.treatmentType,
       paramsForTreatment(preset, params),
       preset.name,
-      newSeed(),
+      galleryApplySeed(preset.fxKind),
       preset.fxKind ? { fxKind: preset.fxKind } : undefined,
     )
   }

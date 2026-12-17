@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   FILTER_CATEGORIES,
+  GALLERY_PREVIEW_SEED,
+  galleryApplySeed,
   FILTER_PRESETS,
   defaultsForFx,
   formatFilterParam,
@@ -34,6 +36,13 @@ const PRINT_PROCESS_PRESETS = [
 ]
 
 describe('filterGallery', () => {
+  it('applies seeded gallery layouts with the same seed used in the preview', () => {
+    for (const id of ['glyph-matrix', 'glyph-matrix-cloud', 'subdivision', 'subdivision-indexed']) {
+      expect(galleryApplySeed(presetById(id)!.fxKind)).toBe(GALLERY_PREVIEW_SEED)
+    }
+    expect(galleryApplySeed(undefined)).toBeGreaterThanOrEqual(1000)
+  })
+
   it('defines all categories with presets', () => {
     expect(FILTER_CATEGORIES).toHaveLength(10)
     for (const category of FILTER_CATEGORIES) {
@@ -146,6 +155,7 @@ describe('filterGallery', () => {
       'halftone-dots': ['cell'],
       risograph: ['offset'],
       dither: ['scale'],
+      'glyph-matrix': ['cell'],
       'rgb-split': ['distance'],
       'scan-lines': ['spacing'],
     }
@@ -157,10 +167,11 @@ describe('filterGallery', () => {
       const defs = paramDefsForFx(kind).map((def) => def.key)
       for (const key of keys ?? []) expect(defs, `${kind}.${key}`).toContain(key)
     }
-    // Palettes, angles and percentages are not pixel sizes.
+    // Palettes, angles, normalized column counts and percentages are not pixel sizes.
     expect(PIXEL_PARAMS.duotone).toBeUndefined()
     expect(PIXEL_PARAMS.screenprint).toBeUndefined()
     expect(PIXEL_PARAMS.threshold).toBeUndefined()
+    expect(PIXEL_PARAMS.subdivision).toBeUndefined()
   })
 
   it('names palette indices in the slider readout', () => {
