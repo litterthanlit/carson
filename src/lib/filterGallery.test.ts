@@ -142,6 +142,7 @@ describe('filterGallery', () => {
       'halftone-dots': ['cell'],
       risograph: ['offset'],
       dither: ['scale'],
+      'glyph-matrix': ['cell'],
       'rgb-split': ['distance'],
       'scan-lines': ['spacing'],
     }
@@ -153,9 +154,10 @@ describe('filterGallery', () => {
       const defs = paramDefsForFx(kind).map((def) => def.key)
       for (const key of keys ?? []) expect(defs, `${kind}.${key}`).toContain(key)
     }
-    // Palettes, angles and percentages are not pixel sizes.
+    // Palettes, angles, normalized column counts and percentages are not pixel sizes.
     expect(PIXEL_PARAMS.duotone).toBeUndefined()
     expect(PIXEL_PARAMS.threshold).toBeUndefined()
+    expect(PIXEL_PARAMS.subdivision).toBeUndefined()
   })
 
   it('names palette indices in the slider readout', () => {

@@ -7,6 +7,14 @@
  */
 import { classRegistry, filters, isWebGLPipelineState } from 'fabric'
 import {
+  GLYPH_MATRIX_MODES,
+  GlyphMatrix,
+  SUBDIVISION_GUIDES,
+  Subdivision,
+  glyphMatrixMode,
+  subdivisionGuides,
+} from './algorithmicFilters'
+import {
   BayerDither,
   Duotone,
   duotonePalette,
@@ -41,6 +49,8 @@ export const FX_KINDS = [
   'halftone-dots',
   'risograph',
   'dither',
+  'glyph-matrix',
+  'subdivision',
   'rgb-split',
   'scan-lines',
   'watercolor',
@@ -80,6 +90,8 @@ export const FX_LABELS: Record<FxKind, string> = {
   'halftone-dots': 'Dots',
   risograph: 'Riso',
   dither: 'Dither',
+  'glyph-matrix': 'Glyph matrix',
+  subdivision: 'Subdivision',
   'rgb-split': 'RGB split',
   'scan-lines': 'Scan lines',
   watercolor: 'Wash paint',
@@ -115,6 +127,11 @@ export function fxChipLabel(fxKind: string | undefined, params: Record<string, n
   if (fxKind === 'duotone') return `${name}·${duotonePalette(params.palette ?? 0).name}`
   if (fxKind === 'halftone-dots') return `${name}·${Math.round(params.cell ?? 28)}`
   if (fxKind === 'dither') return `${name}·${Math.round(params.scale ?? 8)}`
+  if (fxKind === 'glyph-matrix') return `${name}·${GLYPH_MATRIX_MODES[glyphMatrixMode(params.mode ?? 0)]}`
+  if (fxKind === 'subdivision') {
+    const guide = subdivisionGuides(params.guides ?? 0)
+    return guide > 0 ? `${name}·${SUBDIVISION_GUIDES[guide]}` : `${name}·${Math.round(params.columns ?? 7)}`
+  }
   if (fxKind === 'rgb-split') return `${name}·${Math.round(params.distance ?? 16)}`
   if (fxKind === 'scan-lines') return `${name}·${Math.round(params.spacing ?? 24)}`
   if (fxKind === 'threshold' && params.level !== undefined) return `${name}·${Math.round(params.level)}`
@@ -548,7 +565,7 @@ function sharpenMatrix(amount: number): number[] {
   return [0, -a, 0, -a, 1 + 4 * a, -a, 0, -a, 0]
 }
 
-export function buildFxFilters(kind: FxKind, params: Record<string, number>): FabricFilter[] {
+export function buildFxFilters(kind: FxKind, params: Record<string, number>, seed = 42): FabricFilter[] {
   switch (kind) {
     case 'gaussian-blur':
       return markAll([new filters.Blur({ blur: clampInt(params.radius ?? 24, 0, 100) / 220 })])
@@ -634,6 +651,26 @@ export function buildFxFilters(kind: FxKind, params: Record<string, number>): Fa
         new BayerDither({
           scale: clampNum(params.scale ?? 8, 0.25, 128),
           threshold: clampNum(params.threshold ?? 50, 0, 100),
+        }),
+      ])
+    case 'glyph-matrix':
+      return markAll([
+        new GlyphMatrix({
+          cell: clampNum(params.cell ?? 18, 0.25, 480),
+          coverage: clampNum(params.coverage ?? 100, 0, 100),
+          contrast: clampNum(params.contrast ?? 35, 0, 100),
+          mode: clampInt(params.mode ?? 0, 0, GLYPH_MATRIX_MODES.length - 1),
+          seed,
+        }),
+      ])
+    case 'subdivision':
+      return markAll([
+        new Subdivision({
+          columns: clampInt(params.columns ?? 7, 3, 18),
+          stretch: clampNum(params.stretch ?? 55, 0, 100),
+          dropouts: clampNum(params.dropouts ?? 20, 0, 75),
+          guides: clampInt(params.guides ?? 0, 0, SUBDIVISION_GUIDES.length - 1),
+          seed,
         }),
       ])
     case 'rgb-split':

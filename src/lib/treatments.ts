@@ -359,7 +359,7 @@ export function buildTreatmentFilters(
       output.push(markTreatmentFilter(new filters.BlendColor({ color: '#2f6f8f', mode: 'tint', alpha: 0.22 })))
       output.push(markTreatmentFilter(new filters.Noise({ noise: 85 })))
     } else if (treatment.type === 'fx' && isFxKind(treatment.fxKind)) {
-      output.push(...buildFxFilters(treatment.fxKind, params))
+      output.push(...buildFxFilters(treatment.fxKind, params, treatment.seed))
     }
   }
   return output

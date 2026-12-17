@@ -26,6 +26,7 @@ export const PIXEL_PARAMS: Partial<Record<FxKind, readonly string[]>> = {
   dither: ['scale'],
   'rgb-split': ['distance'],
   'scan-lines': ['spacing'],
+  'glyph-matrix': ['cell'],
 }
 
 /** Treatments that composite with multiply on the canvas; the preview image should too. */
