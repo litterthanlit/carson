@@ -1175,6 +1175,76 @@ input[type='color'] {
   }
 }
 
+.dial-swatches {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin-top: 3px;
+  padding: 3px;
+}
+
+.dial-swatch {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 16px;
+  min-height: 16px;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Hairline sits over the stops so dark inks on dark UI and paper inks on light UI both stay bounded. */
+.dial-swatch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--thumb-outline);
+  pointer-events: none;
+}
+
+.dial-swatch-stop {
+  flex: 1 1 0;
+  height: 100%;
+}
+
+.dial-swatch:hover:not(:disabled) {
+  background: transparent;
+  border: 0;
+  outline: 1px solid var(--border-hover);
+  outline-offset: 1px;
+}
+
+.dial-swatch[aria-pressed='true'],
+.dial-swatch[aria-pressed='true']:hover:not(:disabled) {
+  background: transparent;
+  border: 0;
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dial-swatch:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dial-swatch:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.dial-sm .dial-swatch {
+  height: 12px;
+  min-height: 12px;
+}
+
 .layer-section {
   padding-bottom: 10px;
 }

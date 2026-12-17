@@ -319,6 +319,7 @@ export function FilterGalleryModal({
                       min={param.min}
                       max={param.max}
                       format={(value) => formatFilterParam(param, value)}
+                      swatches={param.swatches}
                       onChange={(value) => setParams((current) => ({ ...current, [param.key]: value }))}
                       onCommit={() => undefined}
                     />

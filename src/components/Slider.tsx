@@ -21,6 +21,8 @@ type SliderProps = {
    * (keyboard users who tab in keep focus).
    */
   releaseFocusOnPointerUp?: boolean
+  /** Optional discrete palette swatches rendered as a selectable ink strip beneath the bar (`min + index`). */
+  swatches?: readonly (readonly string[])[]
 }
 
 // Pixels of horizontal drag that sweep the full range when scrubbing a field label.
@@ -53,6 +55,7 @@ export function Slider({
   defaultValue,
   size = 'md',
   releaseFocusOnPointerUp = false,
+  swatches,
 }: SliderProps) {
   const display = format ? format(value) : String(Math.round(value))
   const [editing, setEditing] = useState(false)
@@ -268,6 +271,11 @@ export function Slider({
     )
   }
 
+  const activeSwatchIndex =
+    swatches && swatches.length > 0
+      ? Math.min(swatches.length - 1, Math.max(0, Math.round(value) - min))
+      : -1
+
   const text = (
     <>
       <span className="dial-label">{label}</span>
@@ -330,6 +338,44 @@ export function Slider({
         />
         {valueInput}
       </div>
+      {swatches && swatches.length > 0 ? (
+        <div className="dial-swatches" role="group" aria-label={`${label} swatches`}>
+          {swatches.map((colors, index) => {
+            const swatchValue = clamp(min + index)
+            const swatchLabel = format ? format(swatchValue) : String(swatchValue)
+            const active = index === activeSwatchIndex
+            return (
+              <button
+                key={index}
+                type="button"
+                className={`dial-swatch${active ? ' active' : ''}`}
+                tabIndex={-1}
+                disabled={disabled}
+                aria-pressed={active}
+                aria-label={swatchLabel}
+                title={swatchLabel}
+                onClick={(event) => {
+                  if (disabled) return
+                  if (swatchValue !== value) {
+                    onChange(swatchValue)
+                    onCommit()
+                  }
+                  if (event.detail > 0) event.currentTarget.blur()
+                }}
+              >
+                {colors.map((color, colorIndex) => (
+                  <span
+                    key={colorIndex}
+                    className="dial-swatch-stop"
+                    style={{ backgroundColor: color }}
+                    aria-hidden="true"
+                  />
+                ))}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
     </div>
   )
 }

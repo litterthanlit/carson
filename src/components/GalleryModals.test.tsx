@@ -156,6 +156,77 @@ describe('FilterGalleryModal sliders', () => {
     fireEvent.doubleClick(radius.closest('.dial-bar')!)
     expect(radius.value).toBe('18')
   })
+
+  it('renders ink swatches on Screenprint palette without adding swatches to Misregister', async () => {
+    const user = userEvent.setup()
+    const source = { id: 'layer-screenprint' } as unknown as FabricObject
+    render(<FilterGalleryModal open source={source} selectedIsImage onApply={vi.fn()} onClose={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Print' }))
+    await user.click(screen.getByRole('option', { name: 'Screenprint' }))
+
+    const swatches = screen.getByRole('group', { name: 'Palette swatches' })
+    expect(within(swatches).getAllByRole('button')).toHaveLength(6)
+
+    const ruri = within(swatches).getByRole('button', { name: 'Ruri / Ki' })
+    expect(ruri.querySelectorAll('.dial-swatch-stop')).toHaveLength(4)
+    expect(ruri.getAttribute('aria-pressed')).toBe('true')
+
+    const beni = within(swatches).getByRole('button', { name: 'Beni / Seiji' })
+    expect(beni.querySelectorAll('.dial-swatch-stop')).toHaveLength(3)
+    expect(beni.getAttribute('aria-pressed')).toBe('false')
+
+    expect(screen.getByRole('slider', { name: 'Misregister' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Misregister swatches' })).toBeNull()
+  })
+
+  it('updates the Screenprint Palette slider when clicking a swatch', async () => {
+    const user = userEvent.setup()
+    const source = { id: 'layer-screenprint-pick' } as unknown as FabricObject
+    render(<FilterGalleryModal open source={source} selectedIsImage onApply={vi.fn()} onClose={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Print' }))
+    await user.click(screen.getByRole('option', { name: 'Screenprint' }))
+
+    const swatches = screen.getByRole('group', { name: 'Palette swatches' })
+    const tokiwa = within(swatches).getByRole('button', { name: 'Tokiwa / Sora' })
+    await user.click(tokiwa)
+
+    const palette = screen.getByRole('slider', { name: 'Palette' }) as HTMLInputElement
+    expect(palette.value).toBe('1')
+    expect(palette.getAttribute('aria-valuetext')).toBe('Tokiwa / Sora')
+    expect(tokiwa.getAttribute('aria-pressed')).toBe('true')
+    expect(within(swatches).getByRole('button', { name: 'Ruri / Ki' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('renders two-ink swatches for Riso and Look -> Navy duotone', async () => {
+    const user = userEvent.setup()
+    const source = { id: 'layer-riso-duotone' } as unknown as FabricObject
+    render(<FilterGalleryModal open source={source} selectedIsImage onApply={vi.fn()} onClose={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Print' }))
+    await user.click(screen.getByRole('option', { name: 'Riso' }))
+
+    const risoSwatches = screen.getByRole('group', { name: 'Inks swatches' })
+    const risoButtons = within(risoSwatches).getAllByRole('button')
+    expect(risoButtons).toHaveLength(5)
+    for (const button of risoButtons) {
+      expect(button.querySelectorAll('.dial-swatch-stop')).toHaveLength(2)
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Look' }))
+    await user.click(screen.getByRole('option', { name: 'Navy duotone' }))
+
+    const duotoneSwatches = screen.getByRole('group', { name: 'Palette swatches' })
+    const duotoneButtons = within(duotoneSwatches).getAllByRole('button')
+    expect(duotoneButtons).toHaveLength(5)
+    for (const button of duotoneButtons) {
+      expect(button.querySelectorAll('.dial-swatch-stop')).toHaveLength(2)
+    }
+    expect(within(duotoneSwatches).getByRole('button', { name: 'Navy / Cream' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+  })
 })
 
 describe('TextureGalleryModal', () => {

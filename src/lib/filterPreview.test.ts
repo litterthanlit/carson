@@ -59,12 +59,15 @@ describe('filterPreview sizing', () => {
     })
     const duotone = { palette: 1, contrast: 30 }
     expect(scalePreviewParams('duotone', duotone, 0.25)).toBe(duotone)
+    const screenprint = { palette: 2, contrast: 50, balance: 0, offset: 45, grain: 25 }
+    expect(scalePreviewParams('screenprint', screenprint, 0.25)).toBe(screenprint)
   })
 
   it('multiplies print treatments over the preview paper', () => {
     expect(previewBlendMode(presetById('xerox-office')!)).toBe('multiply')
     expect(previewBlendMode(presetById('decay-aged')!)).toBe('multiply')
     expect(previewBlendMode(presetById('gaussian-soft')!)).toBeUndefined()
+    expect(previewBlendMode(presetById('screenprint')!)).toBeUndefined()
   })
 })
 

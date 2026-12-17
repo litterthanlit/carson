@@ -555,6 +555,7 @@ export function AppliedTab({
                         min={param.min}
                         max={param.max}
                         format={(value) => formatFilterParam(param, value)}
+                        swatches={param.swatches}
                         onChange={(value) => onPreviewLayerTreatmentParams(treatment.id, { [param.key]: value })}
                         onCommit={() => onUpdateLayerTreatmentParams(treatment.id, {})}
                       />

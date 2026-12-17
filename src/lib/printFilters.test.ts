@@ -17,6 +17,9 @@ import {
   RISO_INKS,
   ScanLines,
   scanLinesImageData,
+  Screenprint,
+  SCREENPRINT_PALETTES,
+  screenprintImageData,
 } from './printFilters'
 
 type Buffer = { data: Uint8ClampedArray; width: number; height: number }
@@ -319,6 +322,133 @@ describe('scan lines', () => {
   })
 })
 
+function hexBytes(hex: string) {
+  return hexToRgb(hex).map((value) => Math.round(value * 255))
+}
+
+describe('screenprint', () => {
+  it('maps tones onto 4-ink, narrow-rim, and 3-ink palettes', () => {
+    const pal0 = SCREENPRINT_PALETTES[0]!
+    const ramp = paint(4, 1, (x) => {
+      const v = [20, 95, 155, 230][x]!
+      return [v, v, v, 255]
+    })
+    screenprintImageData(ramp, 0, 0, 0, 0, 0)
+    expect(pixel(ramp, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[0]))
+    expect(pixel(ramp, 1, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[1]))
+    expect(pixel(ramp, 2, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[2]))
+    expect(pixel(ramp, 3, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[3]))
+
+    // Tokiwa / Sora places yamabuki gold in a tight upper-mid contour band.
+    const pine = fill(2, 2, [142, 142, 142, 255])
+    screenprintImageData(pine, 1, 0, 0, 0, 0)
+    expect(pixel(pine, 0, 0).slice(0, 3)).toEqual(hexBytes(SCREENPRINT_PALETTES[1]!.inks[2]))
+
+    // Beni / Seiji is a 3-ink palette: highlights remain on ink2.
+    const pal2 = SCREENPRINT_PALETTES[2]!
+    const threeInk = paint(4, 1, (x) => {
+      const v = [20, 128, 220, 255][x]!
+      return [v, v, v, 255]
+    })
+    screenprintImageData(threeInk, 2, 0, 0, 0, 0)
+    expect(pixel(threeInk, 0, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[0]))
+    expect(pixel(threeInk, 1, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[1]))
+    expect(pixel(threeInk, 2, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[2]))
+    expect(pixel(threeInk, 3, 0).slice(0, 3)).toEqual(hexBytes(pal2.inks[2]))
+  })
+
+  it('shifts bands with balance and tightens with contrast', () => {
+    const pal0 = SCREENPRINT_PALETTES[0]!
+    const dark = fill(2, 2, [128, 128, 128, 255])
+    screenprintImageData(dark, 0, 0, -80, 0, 0)
+    expect(pixel(dark, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[0]))
+
+    const light = fill(2, 2, [128, 128, 128, 255])
+    screenprintImageData(light, 0, 0, 60, 0, 0)
+    expect(pixel(light, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[3]))
+
+    const highContrast = fill(2, 2, [155, 155, 155, 255])
+    screenprintImageData(highContrast, 0, 100, 0, 0, 0)
+    expect(pixel(highContrast, 0, 0).slice(0, 3)).toEqual(hexBytes(pal0.inks[3]))
+  })
+
+  it('shifts spot plates deterministically with misregister without opaque-edge notches', () => {
+    const source = paint(200, 200, (x) => {
+      const v = Math.min(255, Math.round((x / 199) * 255))
+      return [v, v, v, 255]
+    })
+    const aligned = copy(source)
+    const offsetA = copy(source)
+    const offsetB = copy(source)
+    screenprintImageData(aligned, 0, 40, 10, 0, 25)
+    screenprintImageData(offsetA, 0, 40, 10, 65, 25)
+    screenprintImageData(offsetB, 0, 40, 10, 65, 25)
+
+    expect(offsetA.data).toEqual(offsetB.data)
+    expect(offsetA.data).not.toEqual(aligned.data)
+    for (let i = 3; i < offsetA.data.length; i += 4) {
+      expect(offsetA.data[i]).toBe(255)
+    }
+
+    // Transparent canvas with a black bar shifts the spot accent plate down-right without filling background alpha.
+    const pal0 = SCREENPRINT_PALETTES[0]!
+    const bar = paint(200, 200, (x, y) =>
+      x >= 60 && x < 120 && y >= 60 && y < 120 ? [0, 0, 0, 255] : [0, 0, 0, 0],
+    )
+    screenprintImageData(bar, 0, 40, 0, 100, 0)
+    expect(pixel(bar, 10, 10)[3]).toBe(0)
+    expect(pixel(bar, 90, 90)).toEqual([...hexBytes(pal0.inks[0]), 255])
+    // Shift for 200px @ offset=100 is shiftPx = 3 -> (2.46, 1.71); (121, 90) sees black inside shifted plate 1.
+    expect(pixel(bar, 121, 90)).toEqual([...hexBytes(pal0.inks[1]), 255])
+    expect(pixel(bar, 180, 180)[3]).toBe(0)
+  })
+
+  it('moves edge ink off its original position without duplicating it on the stock', () => {
+    const inks = SCREENPRINT_PALETTES[2]!.inks
+    const stripe = paint(100, 100, (x) => x === 0 ? [95, 95, 95, 255] : [0, 0, 0, 0])
+    screenprintImageData(stripe, 2, 0, 0, 100, 0)
+    expect(pixel(stripe, 0, 50)).toEqual([...hexBytes(inks[3]), 255])
+    expect(pixel(stripe, 1, 50)).toEqual([...hexBytes(inks[1]), 255])
+    expect(pixel(stripe, 2, 50)[3]).toBe(0)
+  })
+
+  it('rounds a half-pixel plate shift consistently at both ends of a layer', () => {
+    const stripes = paint(16, 172, (_, y) => y === 1 || y === 161 ? [95, 95, 95, 255] : [0, 0, 0, 0])
+    screenprintImageData(stripes, 2, 0, 0, 34, 0)
+    for (const y of [2, 162]) {
+      expect(pixel(stripes, 8, y)).toEqual([...hexBytes(SCREENPRINT_PALETTES[2]!.inks[1]), 255])
+      expect(pixel(stripes, 8, y + 1)[3]).toBe(0)
+    }
+  })
+
+  it('keeps transparent areas clear and avoids dark halos during pre-smoothing', () => {
+    const clear = fill(24, 24, [0, 0, 0, 0])
+    screenprintImageData(clear, 0, 45, 0, 100, 100)
+    expect(allTransparent(clear)).toBe(true)
+
+    const pal0 = SCREENPRINT_PALETTES[0]!
+    const card = paint(260, 40, (x, y) =>
+      x >= 80 && x < 180 && y >= 10 && y < 30 ? [255, 255, 255, 255] : [0, 0, 0, 0],
+    )
+    screenprintImageData(card, 0, 45, 0, 0, 0)
+    expect(pixel(card, 10, 20)[3]).toBe(0)
+    expect(pixel(card, 80, 20)).toEqual([...hexBytes(pal0.inks[3]), 255])
+
+    // Anti-aliased black edge keeps exact coverage without premultiplied dark halos or alpha bloat.
+    const aaEdge = fill(1, 1, [0, 0, 0, 128])
+    screenprintImageData(aaEdge, 0, 40, 0, 0, 0)
+    expect(pixel(aaEdge, 0, 0)).toEqual([...hexBytes(pal0.inks[0]), 128])
+  })
+
+  it('clamps out-of-range palette indices', () => {
+    const a = fill(8, 8, [220, 220, 220, 255])
+    const b = copy(a)
+    screenprintImageData(a, 99, 0, 0, 0, 0)
+    screenprintImageData(b, SCREENPRINT_PALETTES.length - 1, 0, 0, 0, 0)
+    expect(a.data).toEqual(b.data)
+  })
+})
+
 describe('print filter classes', () => {
   it('serialize every param so applied filters rebuild after reload', () => {
     const cases = [
@@ -328,6 +458,10 @@ describe('print filter classes', () => {
       [new BayerDither({ scale: 5, threshold: 60 }), { scale: 5, threshold: 60 }],
       [new RgbSplit({ distance: 12, angle: 90 }), { distance: 12, angle: 90 }],
       [new ScanLines({ spacing: 20, darkness: 40, jitter: 5 }), { spacing: 20, darkness: 40, jitter: 5 }],
+      [
+        new Screenprint({ palette: 1, contrast: 50, balance: -10, offset: 35, grain: 15 }),
+        { palette: 1, contrast: 50, balance: -10, offset: 35, grain: 15 },
+      ],
     ] as const
     for (const [filter, params] of cases) {
       expect(filter.toObject()).toEqual({ type: filter.type, ...params })
@@ -341,6 +475,12 @@ describe('print filter classes', () => {
     const revived = await Revived.fromObject(original.toObject())
     expect(revived).toBeInstanceOf(Risograph)
     expect(revived.toObject()).toEqual(original.toObject())
+
+    const sp = new Screenprint({ palette: 2, contrast: 50, balance: 15, offset: 40, grain: 20 })
+    const RevivedSp = classRegistry.getClass(sp.type) as typeof Screenprint
+    const revivedSp = await RevivedSp.fromObject(sp.toObject())
+    expect(revivedSp).toBeInstanceOf(Screenprint)
+    expect(revivedSp.toObject()).toEqual(sp.toObject())
   })
 
   it('runs the Canvas2D path through applyTo2d', () => {
@@ -348,5 +488,11 @@ describe('print filter classes', () => {
     new Duotone({ palette: 2, contrast: 30 }).applyTo2d({ imageData })
     const red = hexToRgb(DUOTONE_PALETTES[2]!.shadow).map((value) => Math.round(value * 255))
     expect(Array.from(imageData.data.subarray(0, 3))).toEqual(red)
+
+    const spData = fill(8, 8, [0, 0, 0, 255]) as unknown as ImageData
+    new Screenprint({ palette: 1, contrast: 45, balance: 0, offset: 0, grain: 0 }).applyTo2d({
+      imageData: spData,
+    })
+    expect(Array.from(spData.data.subarray(0, 3))).toEqual(hexBytes(SCREENPRINT_PALETTES[1]!.inks[0]))
   })
 })

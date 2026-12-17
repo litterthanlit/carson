@@ -1,6 +1,6 @@
 import type { FxKind } from './pixelFilters'
 import { isFxKind } from './pixelFilters'
-import { DUOTONE_PALETTES, RISO_INKS } from './printFilters'
+import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_PALETTES } from './printFilters'
 import type { TreatmentType } from './treatments'
 
 export type FilterCategory =
@@ -25,6 +25,8 @@ export type FilterParamDef = {
   format?: FilterParamFormat
   /** Names for a discrete param such as a palette index: value `i` reads as `labels[i]`. */
   labels?: readonly string[]
+  /** Ink colours for each discrete palette index: value `i` displays `swatches[i]`. */
+  swatches?: readonly (readonly string[])[]
 }
 
 export type FilterPreset = {
@@ -71,6 +73,7 @@ const RISO_INK_PAIR: FilterParamDef = {
   min: 0,
   max: RISO_INKS.length - 1,
   labels: RISO_INKS.map((pair) => pair.name),
+  swatches: RISO_INKS.map((pair) => [pair.shadow, pair.accent]),
 }
 const RISO_OFFSET: FilterParamDef = { key: 'offset', label: 'Misregister', min: 0, max: 120 }
 const RISO_GRAIN: FilterParamDef = { key: 'grain', label: 'Grain', min: 0, max: 100, format: 'percent' }
@@ -80,10 +83,28 @@ const DUOTONE_PALETTE: FilterParamDef = {
   min: 0,
   max: DUOTONE_PALETTES.length - 1,
   labels: DUOTONE_PALETTES.map((palette) => palette.name),
+  swatches: DUOTONE_PALETTES.map((palette) => [palette.shadow, palette.highlight]),
 }
 const TONE_CONTRAST: FilterParamDef = { key: 'contrast', label: 'Contrast', min: 0, max: 100, format: 'percent' }
 const DITHER_SCALE: FilterParamDef = { key: 'scale', label: 'Scale', min: 1, max: 32 }
 const DITHER_THRESHOLD: FilterParamDef = { key: 'threshold', label: 'Threshold', min: 0, max: 100, format: 'percent' }
+const SCREENPRINT_PALETTE: FilterParamDef = {
+  key: 'palette',
+  label: 'Palette',
+  min: 0,
+  max: SCREENPRINT_PALETTES.length - 1,
+  labels: SCREENPRINT_PALETTES.map((palette) => palette.name),
+  swatches: SCREENPRINT_PALETTES.map((palette) => (palette.cuts[2] > 1 ? palette.inks.slice(0, 3) : palette.inks)),
+}
+const TONE_BALANCE: FilterParamDef = { key: 'balance', label: 'Balance', min: -100, max: 100 }
+const SCREENPRINT_OFFSET: FilterParamDef = { key: 'offset', label: 'Misregister', min: 0, max: 100, format: 'percent' }
+const SCREENPRINT_PARAMS: FilterParamDef[] = [
+  SCREENPRINT_PALETTE,
+  TONE_CONTRAST,
+  TONE_BALANCE,
+  SCREENPRINT_OFFSET,
+  RISO_GRAIN,
+]
 const SPLIT_DISTANCE: FilterParamDef = { key: 'distance', label: 'Distance', min: 0, max: 120 }
 const SCAN_SPACING: FilterParamDef = { key: 'spacing', label: 'Spacing', min: 4, max: 96 }
 const SCAN_DARKNESS: FilterParamDef = { key: 'darkness', label: 'Darkness', min: 0, max: 100, format: 'percent' }
@@ -337,6 +358,42 @@ const CARSON_PRESETS: FilterPreset[] = [
     { scale: 18, threshold: 55 },
     [DITHER_SCALE, DITHER_THRESHOLD],
     'Big 1-bit cells: bitmap type off a fax.',
+  ),
+  fx(
+    'screenprint',
+    'Screenprint',
+    'print',
+    'screenprint',
+    { palette: 0, contrast: 24, balance: 4, offset: 0, grain: 25 },
+    SCREENPRINT_PARAMS,
+    'Flat multi-ink silkscreen separation over dyed paper stock.',
+  ),
+  fx(
+    'screenprint-overprint',
+    'Off-register',
+    'print',
+    'screenprint',
+    { palette: 1, contrast: 22, balance: 6, offset: 45, grain: 30 },
+    SCREENPRINT_PARAMS,
+    'Four-ink silkscreen with shifted midtone and shadow plates.',
+  ),
+  fx(
+    'screenprint-poster',
+    'Gig poster',
+    'print',
+    'screenprint',
+    { palette: 2, contrast: 42, balance: 8, offset: 25, grain: 40 },
+    SCREENPRINT_PARAMS,
+    'Hard three-ink poster pull with crisp contrast and dry screen grain.',
+  ),
+  fx(
+    'screenprint-proof',
+    'Press proof',
+    'print',
+    'screenprint',
+    { palette: 3, contrast: 20, balance: 4, offset: 65, grain: 30 },
+    SCREENPRINT_PARAMS,
+    'Loose press-check separation with wide plate drift across four inks.',
   ),
   {
     id: 'decay-fresh',
