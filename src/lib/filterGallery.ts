@@ -2,6 +2,7 @@ import { GLYPH_MATRIX_MODES, SUBDIVISION_GUIDES } from './algorithmicFilters'
 import type { FxKind } from './pixelFilters'
 import { isFxKind } from './pixelFilters'
 import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_PALETTES } from './printFilters'
+import { newSeed } from './random'
 import type { TreatmentType } from './treatments'
 
 export type FilterCategory =
@@ -28,6 +29,13 @@ export type FilterParamDef = {
   labels?: readonly string[]
   /** Ink colours for each discrete palette index: value `i` displays `swatches[i]`. */
   swatches?: readonly (readonly string[])[]
+}
+
+export const GALLERY_PREVIEW_SEED = 42
+
+/** Keep the visible layout through Apply. Re-roll can still change it afterwards. */
+export function galleryApplySeed(kind: FxKind | undefined) {
+  return kind === 'glyph-matrix' || kind === 'subdivision' ? GALLERY_PREVIEW_SEED : newSeed()
 }
 
 export type FilterPreset = {

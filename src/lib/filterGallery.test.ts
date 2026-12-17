@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   FILTER_CATEGORIES,
+  GALLERY_PREVIEW_SEED,
+  galleryApplySeed,
   FILTER_PRESETS,
   defaultsForFx,
   formatFilterParam,
@@ -34,6 +36,13 @@ const PRINT_PROCESS_PRESETS = [
 ]
 
 describe('filterGallery', () => {
+  it('applies seeded gallery layouts with the same seed used in the preview', () => {
+    for (const id of ['glyph-matrix', 'glyph-matrix-cloud', 'subdivision', 'subdivision-indexed']) {
+      expect(galleryApplySeed(presetById(id)!.fxKind)).toBe(GALLERY_PREVIEW_SEED)
+    }
+    expect(galleryApplySeed(undefined)).toBeGreaterThanOrEqual(1000)
+  })
+
   it('defines all categories with presets', () => {
     expect(FILTER_CATEGORIES).toHaveLength(10)
     for (const category of FILTER_CATEGORIES) {

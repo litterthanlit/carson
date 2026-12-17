@@ -10,7 +10,6 @@
  * - Transparent areas stay transparent (never an opaque paper box around cut-outs or type).
  */
 import { classRegistry, filters } from 'fabric'
-import { hash12 } from './printFilters'
 
 type ImageBuffer = {
   data: Uint8ClampedArray
@@ -56,10 +55,10 @@ export function subdivisionGuides(index: number): number {
   return clampIndex(index, SUBDIVISION_GUIDES.length)
 }
 
-/** Map an arbitrary treatment seed into a bounded float so WebGL highp/mediump matches CPU. */
+/** Map an arbitrary treatment seed into a binary fraction shared by JS and WebGL highp. */
 export function seedPhase(seed: number): number {
   const n = Number.isFinite(seed) ? Math.round(seed) : 42
-  return (((n % 9973) + 9973) % 9973) * 0.0137
+  return (((n % 9973) + 9973) % 9973) / 128
 }
 
 // --- Shared CPU helpers (mirrors of the GLSL prelude below) ---
@@ -80,6 +79,15 @@ function smoothstep(edge0: number, edge1: number, value: number) {
   if (edge0 === edge1) return value < edge0 ? 0 : 1
   const t = clamp01((value - edge0) / (edge1 - edge0))
   return t * t * (3 - 2 * t)
+}
+
+// Quantize the fractional salts and seed to a binary grid. Keep the two mixing
+// rounds below 2^24 so JS and highp GLSL pick the same cell boundaries and flags.
+function hash12(x: number, y: number) {
+  const key = Math.round(x * 128) * 73 + Math.round(y * 128) * 151
+  const n = Math.floor(key / 16) % 4096
+  const m = (Math.floor(n * n / 32) + key) % 4096
+  return ((Math.floor(m * m / 16) + n * 37) % 4096) / 4096
 }
 
 function valueNoise(x: number, y: number) {
@@ -346,68 +354,34 @@ export function subdivisionImageData(
   const lw = Math.max(1, Math.floor(longSide / 960 + 0.5))
   const digitScale = Math.max(1, Math.floor(longSide / 560 + 0.5))
 
-  // Precompute irregular column boundaries in [0, 1].
-  let totalW = 0
-  const colWeights: number[] = []
-  for (let i = 0; i < cols; i += 1) {
-    const w = 0.42 + 1.18 * hash12(i + 1, sp + 3.1)
-    colWeights.push(w)
-    totalW += w
+  // Use half-open pixel intervals for both cell lookup and guides. Accumulate
+  // integer weights so rounding cannot drift between CPU and shader.
+  function boundaries(count: number, extent: number, weight: (i: number) => number) {
+    const edges = [0]
+    let total = 0
+    for (let i = 0; i < count; i++) {
+      total += weight(i)
+      edges.push(total)
+    }
+    return edges.map((edge) => Math.round((edge * extent) / total))
   }
 
-  for (let y = 0; y < height; y += 1) {
-    const v = (y + 0.5) / height
-    for (let x = 0; x < width; x += 1) {
-      const u = (x + 0.5) / width
+  const xs = boundaries(cols, width, (i) => 42 + Math.floor(118 * hash12(i + 1, sp + 3.1)))
+  for (let colIdx = 0; colIdx < cols; colIdx++) {
+    const x0 = xs[colIdx]!
+    const x1 = xs[colIdx + 1]!
+    if (x1 === x0) continue
+    const rows = Math.min(MAX_SUBDIVISION_ROWS, Math.floor(3 + hash12(colIdx + 1, sp + 7.3) * (cols * 0.5 + 3.5)))
+    const ys = boundaries(rows, height, (j) => 38 + Math.floor(124 * hash12(colIdx * 19 + j + 1, sp + 13.7)))
+    for (let rowIdx = 0; rowIdx < rows; rowIdx++) {
+      const y0 = ys[rowIdx]!
+      const y1 = ys[rowIdx + 1]!
+      if (y1 === y0) continue
+      const yMid = 0.5 * (y0 + y1 - 1)
 
-      let colIdx = cols - 1
-      let colX0 = 0
-      let colX1 = 1
-      let accX = 0
-      for (let i = 0; i < cols; i += 1) {
-        const nextAcc = accX + colWeights[i]! / totalW
-        if (u <= nextAcc || i === cols - 1) {
-          colIdx = i
-          colX0 = accX
-          colX1 = i === cols - 1 ? 1 : nextAcc
-          break
-        }
-        accX = nextAcc
-      }
-
-      const rows = Math.min(
-        MAX_SUBDIVISION_ROWS,
-        Math.max(3, Math.floor(3 + hash12(colIdx + 1, sp + 7.3) * (cols * 0.5 + 3.5))),
-      )
-      let totalH = 0
-      for (let j = 0; j < rows; j += 1) {
-        totalH += 0.38 + 1.24 * hash12(colIdx * 19 + j + 1, sp + 13.7)
-      }
-      let rowIdx = rows - 1
-      let cellY0 = 0
-      let cellY1 = 1
-      let accY = 0
-      for (let j = 0; j < rows; j += 1) {
-        const h = (0.38 + 1.24 * hash12(colIdx * 19 + j + 1, sp + 13.7)) / totalH
-        const nextAcc = accY + h
-        if (v <= nextAcc || j === rows - 1) {
-          rowIdx = j
-          cellY0 = accY
-          cellY1 = j === rows - 1 ? 1 : nextAcc
-          break
-        }
-        accY = nextAcc
-      }
-
-      const x0 = colX0 * width
-      const x1 = colX1 * width
-      const y0 = cellY0 * height
-      const y1 = cellY1 * height
-      const yMid = 0.5 * (y0 + y1)
-
-      const xA = mix(x0, x1, 0.2)
-      const xB = mix(x0, x1, 0.5)
-      const xC = mix(x0, x1, 0.8)
+      const xA = mix(x0, x1 - 1, 0.2)
+      const xB = mix(x0, x1 - 1, 0.5)
+      const xC = mix(x0, x1 - 1, 0.8)
       const sA = texel(source, xA, yMid)
       const sB = texel(source, xB, yMid)
       const sC = texel(source, xC, yMid)
@@ -439,86 +413,86 @@ export function subdivisionImageData(
       const stretchRand = hash12(colIdx * 17.9 + rowIdx * 23.7, sp + 71.3)
       const isStretch = !isDropout && stretchFrac > 0.001 && stretchRand < stretchFrac
 
-      const orig = texel(source, x, y)
-      let r = orig[0]
-      let g = orig[1]
-      let b = orig[2]
-      let a = orig[3]
+      for (let y = y0; y < y1; y++) {
+        const sliced = isStretch ? texel(source, bestAnchorX, y) : null
+        for (let x = x0; x < x1; x++) {
+          // Stretch colour only, preserving cutouts and the original antialiasing.
+          const orig = texel(source, x, y)
+          if (orig[3] === 0) continue
+          let r = orig[0]
+          let g = orig[1]
+          let b = orig[2]
+          let a = orig[3]
 
-      if (isDropout) {
-        if (orig[3] > 0.75) {
-          r = PAPER_RGB[0]
-          g = PAPER_RGB[1]
-          b = PAPER_RGB[2]
-          a = orig[3]
-        } else {
-          r = 0
-          g = 0
-          b = 0
-          a = 0
-        }
-      } else if (isStretch) {
-        const sliced = texel(source, bestAnchorX, y)
-        r = sliced[0]
-        g = sliced[1]
-        b = sliced[2]
-        a = sliced[3]
-      }
+          if (isDropout) {
+            if (orig[3] > 0.75) {
+              r = PAPER_RGB[0]
+              g = PAPER_RGB[1]
+              b = PAPER_RGB[2]
+            } else {
+              r = 0
+              g = 0
+              b = 0
+              a = 0
+            }
+          } else if (sliced && sliced[3] > 0) {
+            r = sliced[0]
+            g = sliced[1]
+            b = sliced[2]
+          }
 
-      if (guideMode >= 1 && a > 0.05) {
-        const cellW = x1 - x0
-        const cellH = y1 - y0
-        const dx = x - Math.floor(x0)
-        const dy = y - Math.floor(y0)
-        const onHairline =
-          (dx >= 0 && dx < lw) ||
-          (dy >= 0 && dy < lw) ||
-          x >= width - lw ||
-          y >= height - lw
-        const onTick =
-          (dx >= 0 && dx < lw * 3 && Math.abs(y - yMid) < lw * 0.75) ||
-          (dy >= 0 && dy < lw * 3 && Math.abs(x - 0.5 * (x0 + x1)) < lw * 0.75)
+          if (guideMode >= 1 && a > 0.05) {
+            const cellW = x1 - x0
+            const cellH = y1 - y0
+            const dx = x - x0
+            const dy = y - y0
+            const onHairline = dx < lw || dy < lw || x >= width - lw || y >= height - lw
+            const onTick =
+              (dx < lw * 3 && Math.abs(y - yMid) < lw * 0.75) ||
+              (dy < lw * 3 && Math.abs(x - 0.5 * (x0 + x1)) < lw * 0.75)
 
-        if (onHairline || onTick) {
-          const darkCorner = luma(r, g, b) < 0.25
-          const gr = darkCorner ? PAPER_RGB[0] : 0.11
-          const gg = darkCorner ? PAPER_RGB[1] : 0.11
-          const gb = darkCorner ? PAPER_RGB[2] : 0.12
-          const lineAlpha = onTick ? 0.52 : 0.3
-          r = mix(r, gr, lineAlpha)
-          g = mix(g, gg, lineAlpha)
-          b = mix(b, gb, lineAlpha)
-        }
+            if (onHairline || onTick) {
+              const darkCorner = luma(r, g, b) < 0.25
+              const gr = darkCorner ? PAPER_RGB[0] : 0.11
+              const gg = darkCorner ? PAPER_RGB[1] : 0.11
+              const gb = darkCorner ? PAPER_RGB[2] : 0.12
+              const lineAlpha = onTick ? 0.52 : 0.3
+              r = mix(r, gr, lineAlpha)
+              g = mix(g, gg, lineAlpha)
+              b = mix(b, gb, lineAlpha)
+            }
 
-        if (guideMode === 2 && cellW >= 24 * digitScale && cellH >= 18 * digitScale) {
-          const showIndex = hash12(colIdx * 7.1 + rowIdx * 13.9, sp + 91.7) < (isDropout ? 0.65 : 0.35)
-          if (showIndex) {
-            const pad = 4 * digitScale
-            const lx = Math.floor((dx - pad) / digitScale)
-            const ly = Math.floor((dy - pad) / digitScale)
-            if (ly >= 0 && ly < 5 && lx >= 0 && lx < 7 && lx !== 3) {
-              const code = (Math.floor(colIdx * 7 + rowIdx * 11 + hash12(colIdx, rowIdx + sp) * 89) % 99) + 1
-              const digit = lx < 3 ? Math.floor(code / 10) : code % 10
-              const gx = lx < 3 ? lx : lx - 4
-              if (digitPixel(digit, gx, ly) > 0) {
-                const darkCorner = luma(r, g, b) < 0.32
-                const ir = darkCorner ? PAPER_RGB[0] : 0.08
-                const ig = darkCorner ? PAPER_RGB[1] : 0.08
-                const ib = darkCorner ? PAPER_RGB[2] : 0.09
-                r = mix(r, ir, 0.78)
-                g = mix(g, ig, 0.78)
-                b = mix(b, ib, 0.78)
+            if (guideMode === 2 && cellW >= 24 * digitScale && cellH >= 18 * digitScale) {
+              const showIndex = hash12(colIdx * 7.1 + rowIdx * 13.9, sp + 91.7) < (isDropout ? 0.65 : 0.35)
+              if (showIndex) {
+                const pad = 4 * digitScale
+                const lx = Math.floor((dx - pad) / digitScale)
+                const ly = Math.floor((dy - pad) / digitScale)
+                if (ly >= 0 && ly < 5 && lx >= 0 && lx < 7 && lx !== 3) {
+                  const code = (Math.floor(colIdx * 7 + rowIdx * 11 + hash12(colIdx, rowIdx + sp) * 89) % 99) + 1
+                  const digit = lx < 3 ? Math.floor(code / 10) : code % 10
+                  const gx = lx < 3 ? lx : lx - 4
+                  if (digitPixel(digit, gx, ly) > 0) {
+                    const darkCorner = luma(r, g, b) < 0.32
+                    const ir = darkCorner ? PAPER_RGB[0] : 0.08
+                    const ig = darkCorner ? PAPER_RGB[1] : 0.08
+                    const ib = darkCorner ? PAPER_RGB[2] : 0.09
+                    r = mix(r, ir, 0.78)
+                    g = mix(g, ig, 0.78)
+                    b = mix(b, ib, 0.78)
+                  }
+                }
               }
             }
           }
+
+          const index = (y * width + x) * 4
+          image.data[index] = r * 255
+          image.data[index + 1] = g * 255
+          image.data[index + 2] = b * 255
+          image.data[index + 3] = a * 255
         }
       }
-
-      const index = (y * width + x) * 4
-      image.data[index] = r * 255
-      image.data[index + 1] = g * 255
-      image.data[index + 2] = b * 255
-      image.data[index + 3] = a * 255
     }
   }
 }
@@ -552,9 +526,11 @@ const ALGO_PRELUDE = `
     return (1.0 - luma(c.rgb)) * c.a;
   }
   float hash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+    vec2 q = floor(p * 128.0 + 0.5);
+    float key = dot(q, vec2(73.0, 151.0));
+    float n = mod(floor(key / 16.0), 4096.0);
+    float m = mod(floor(n * n / 32.0) + key, 4096.0);
+    return mod(floor(m * m / 16.0) + n * 37.0, 4096.0) / 4096.0;
   }
   float valueNoise(vec2 p) {
     vec2 i = floor(p);
@@ -718,30 +694,30 @@ const SUBDIVISION_SOURCE = `${ALGO_PRELUDE}
 
     vec2 size = texSize();
     float cols = clamp(floor(uColumns + 0.5), 3.0, ${MAX_SUBDIVISION_COLS.toFixed(1)});
-    vec2 uv = (p + 0.5) / size;
 
     float totalW = 0.0;
     for (int i = 0; i < ${MAX_SUBDIVISION_COLS}; i++) {
       float fi = float(i);
       if (fi < cols) {
-        totalW += 0.42 + 1.18 * hash12(vec2(fi + 1.0, uSeed + 3.1));
+        totalW += 42.0 + floor(118.0 * hash12(vec2(fi + 1.0, uSeed + 3.1)));
       }
     }
 
     float colIdx = cols - 1.0;
-    float colX0 = 0.0;
-    float colX1 = 1.0;
+    float x0 = 0.0;
+    float x1 = size.x;
     float accX = 0.0;
     bool foundCol = false;
     for (int i = 0; i < ${MAX_SUBDIVISION_COLS}; i++) {
       float fi = float(i);
       if (fi < cols && !foundCol) {
-        float w = (0.42 + 1.18 * hash12(vec2(fi + 1.0, uSeed + 3.1))) / totalW;
+        float w = 42.0 + floor(118.0 * hash12(vec2(fi + 1.0, uSeed + 3.1)));
         float nextAcc = accX + w;
-        if (uv.x <= nextAcc || fi >= cols - 0.5) {
+        float edge = floor(nextAcc * size.x / totalW + 0.5);
+        if (p.x < edge) {
           colIdx = fi;
-          colX0 = accX;
-          colX1 = fi >= cols - 0.5 ? 1.0 : nextAcc;
+          x0 = floor(accX * size.x / totalW + 0.5);
+          x1 = edge;
           foundCol = true;
         }
         accX = nextAcc;
@@ -753,39 +729,36 @@ const SUBDIVISION_SOURCE = `${ALGO_PRELUDE}
     for (int j = 0; j < ${MAX_SUBDIVISION_ROWS}; j++) {
       float fj = float(j);
       if (fj < rows) {
-        totalH += 0.38 + 1.24 * hash12(vec2(colIdx * 19.0 + fj + 1.0, uSeed + 13.7));
+        totalH += 38.0 + floor(124.0 * hash12(vec2(colIdx * 19.0 + fj + 1.0, uSeed + 13.7)));
       }
     }
 
     float rowIdx = rows - 1.0;
-    float cellY0 = 0.0;
-    float cellY1 = 1.0;
+    float y0 = 0.0;
+    float y1 = size.y;
     float accY = 0.0;
     bool foundRow = false;
     for (int j = 0; j < ${MAX_SUBDIVISION_ROWS}; j++) {
       float fj = float(j);
       if (fj < rows && !foundRow) {
-        float h = (0.38 + 1.24 * hash12(vec2(colIdx * 19.0 + fj + 1.0, uSeed + 13.7))) / totalH;
+        float h = 38.0 + floor(124.0 * hash12(vec2(colIdx * 19.0 + fj + 1.0, uSeed + 13.7)));
         float nextAcc = accY + h;
-        if (uv.y <= nextAcc || fj >= rows - 0.5) {
+        float edge = floor(nextAcc * size.y / totalH + 0.5);
+        if (p.y < edge) {
           rowIdx = fj;
-          cellY0 = accY;
-          cellY1 = fj >= rows - 0.5 ? 1.0 : nextAcc;
+          y0 = floor(accY * size.y / totalH + 0.5);
+          y1 = edge;
           foundRow = true;
         }
         accY = nextAcc;
       }
     }
 
-    float x0 = colX0 * size.x;
-    float x1 = colX1 * size.x;
-    float y0 = cellY0 * size.y;
-    float y1 = cellY1 * size.y;
-    float yMid = 0.5 * (y0 + y1);
+    float yMid = 0.5 * (y0 + y1 - 1.0);
 
-    float xA = mix(x0, x1, 0.2);
-    float xB = mix(x0, x1, 0.5);
-    float xC = mix(x0, x1, 0.8);
+    float xA = mix(x0, x1 - 1.0, 0.2);
+    float xB = mix(x0, x1 - 1.0, 0.5);
+    float xC = mix(x0, x1 - 1.0, 0.8);
     vec4 sA = texel(vec2(xA, yMid));
     vec4 sB = texel(vec2(xB, yMid));
     vec4 sC = texel(vec2(xC, yMid));
@@ -817,17 +790,18 @@ const SUBDIVISION_SOURCE = `${ALGO_PRELUDE}
     if (isDropout) {
       outColor = orig.a > 0.75 ? vec4(PAPER_RGB, orig.a) : vec4(0.0);
     } else if (isStretch) {
-      outColor = texel(vec2(bestAnchorX, p.y));
+      vec4 sliced = texel(vec2(bestAnchorX, p.y));
+      if (orig.a > 0.0 && sliced.a > 0.0) outColor.rgb = sliced.rgb;
     }
 
     if (uGuides >= 0.5 && outColor.a > 0.05) {
       float longSide = max(size.x, max(size.y, 1.0));
       float lw = max(1.0, floor(longSide / 960.0 + 0.5));
-      float dx = p.x - floor(x0);
-      float dy = p.y - floor(y0);
-      bool onHairline = (dx >= 0.0 && dx < lw) || (dy >= 0.0 && dy < lw) || p.x >= size.x - lw || p.y >= size.y - lw;
-      bool onTick = (dx >= 0.0 && dx < lw * 3.0 && abs(p.y - yMid) < lw * 0.75) ||
-                    (dy >= 0.0 && dy < lw * 3.0 && abs(p.x - 0.5 * (x0 + x1)) < lw * 0.75);
+      float dx = p.x - x0;
+      float dy = p.y - y0;
+      bool onHairline = (dx < lw) || (dy < lw) || p.x >= size.x - lw || p.y >= size.y - lw;
+      bool onTick = (dx < lw * 3.0 && abs(p.y - yMid) < lw * 0.75) ||
+                    (dy < lw * 3.0 && abs(p.x - 0.5 * (x0 + x1)) < lw * 0.75);
       if (onHairline || onTick) {
         vec3 lineCol = luma(outColor.rgb) < 0.25 ? PAPER_RGB : vec3(0.11, 0.11, 0.12);
         outColor.rgb = mix(outColor.rgb, lineCol, onTick ? 0.52 : 0.30);

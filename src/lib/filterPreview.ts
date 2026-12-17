@@ -1,7 +1,7 @@
 import { FabricImage, StaticCanvas, type FabricObject } from 'fabric'
 import { getLayerDecayProfile, getPrintScanProfile } from './editorModel'
 import type { FilterPreset } from './filterGallery'
-import { paramsForTreatment } from './filterGallery'
+import { GALLERY_PREVIEW_SEED, paramsForTreatment } from './filterGallery'
 import type { FxKind } from './pixelFilters'
 import { SNAPSHOT_MULTIPLIER, snapshotMultiplier } from './rasterizeLayer'
 import {
@@ -11,7 +11,6 @@ import {
   type Treatment,
 } from './treatments'
 
-const PREVIEW_SEED = 42
 export { SNAPSHOT_MULTIPLIER }
 const MIN_MULTIPLIER = 0.02
 const MAX_MULTIPLIER = 2
@@ -140,7 +139,7 @@ function syntheticTreatment(
   params: Record<string, number>,
   fxKind?: FxKind,
 ): Treatment {
-  return { id: 'preview', type, seed: PREVIEW_SEED, enabled: true, params, fxKind }
+  return { id: 'preview', type, seed: GALLERY_PREVIEW_SEED, enabled: true, params, fxKind }
 }
 
 function treatmentOpacity(treatment: Treatment, params: Record<string, number>) {

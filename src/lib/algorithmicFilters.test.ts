@@ -162,6 +162,28 @@ describe('subdivision', () => {
     expect(allTransparent(clear)).toBe(true)
   })
 
+  it('preserves the alpha mask when stretching across a cutout and antialiased edges', () => {
+    const stripe = paint(320, 240, (x) => [95, 95, 95, x === 139 ? 128 : x >= 140 && x < 160 ? 255 : 0])
+    const alpha = (image: Buffer) => image.data.filter((_, i) => i % 4 === 3)
+    const before = alpha(stripe)
+    subdivisionImageData(stripe, 7, 100, 0, 2, 42)
+    expect(alpha(stripe)).toEqual(before)
+  })
+
+  it('draws every column boundary continuously, including after re-roll', () => {
+    for (const seed of [42, 1234, 98765]) {
+      const paper = fill(320, 240, [255, 255, 255, 255])
+      subdivisionImageData(paper, 7, 0, 0, 1, seed)
+      const rules = Array.from({ length: paper.width }, (_, x) => x).filter((x) => {
+        for (let y = 0; y < paper.height; y++) {
+          if (paper.data[(y * paper.width + x) * 4] === 255) return false
+        }
+        return true
+      })
+      expect(rules).toHaveLength(8) // six interior boundaries and two outer edges
+    }
+  })
+
   it('changes layout deterministically when seed is re-rolled', () => {
     const source = paint(80, 64, (x, y) => [x * 3, y * 3, 128, 255])
     const a = copy(source)
