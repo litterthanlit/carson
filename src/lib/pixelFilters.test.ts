@@ -110,6 +110,7 @@ describe('pixelFilters', () => {
       ['subdivision', { columns: 7, stretch: 55, dropouts: 20, guides: 0 }, 'Subdivision'],
       ['rgb-split', { distance: 16, angle: 0 }, 'RgbSplit'],
       ['scan-lines', { spacing: 24, darkness: 55, jitter: 20 }, 'ScanLines'],
+      ['screenprint', { palette: 0, contrast: 45, balance: 0, offset: 0, grain: 25 }, 'Screenprint'],
       ['duotone', { palette: 1, contrast: 30 }, 'Duotone'],
     ] as const
     for (const [kind, params, type] of cases) {
@@ -134,6 +135,9 @@ describe('pixelFilters', () => {
   it('names palettes and sizes in the treatment chip', () => {
     expect(fxChipLabel('risograph', { inks: 1, offset: 20, grain: 35 })).toBe('Riso·Black + Red')
     expect(fxChipLabel('duotone', { palette: 1, contrast: 30 })).toBe('Duotone·Navy / Cream')
+    expect(fxChipLabel('screenprint', { palette: 1, contrast: 45, balance: 0, offset: 45, grain: 25 })).toBe(
+      'Screenprint·Tokiwa / Sora',
+    )
     expect(fxChipLabel('halftone-dots', { cell: 28, angle: 45, contrast: 25 })).toBe('Dots·28')
     expect(fxChipLabel('glyph-matrix', { cell: 16, coverage: 60, contrast: 25, mode: 1 })).toBe('Glyph matrix·Color')
     expect(fxChipLabel('subdivision', { columns: 7, stretch: 55, dropouts: 20, guides: 0 })).toBe('Subdivision·7')

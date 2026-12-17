@@ -27,6 +27,11 @@ type Rgb = readonly [number, number, number]
 
 export type InkPair = { name: string; shadow: string; accent: string }
 export type DuotonePalette = { name: string; shadow: string; highlight: string }
+export type ScreenprintPalette = {
+  name: string
+  inks: readonly [string, string, string, string]
+  cuts: readonly [number, number, number]
+}
 
 /** Riso drum pairs. The shadow ink carries darks; the accent ink is broader and runs off register. */
 export const RISO_INKS: readonly InkPair[] = [
@@ -43,6 +48,19 @@ export const DUOTONE_PALETTES: readonly DuotonePalette[] = [
   { name: 'Red / Paper', shadow: '#b3141c', highlight: '#f1ead9' },
   { name: 'Blue / Pink', shadow: '#0b3c8c', highlight: '#ffb3d6' },
   { name: 'Green / Lemon', shadow: '#10463a', highlight: '#f2e86d' },
+]
+
+/**
+ * Japanese printroom 3- and 4-ink screenprint palettes ordered shadow -> stock, with per-palette tonal cuts.
+ * Three-ink palettes repeat the paper stock and set the last cut past 1.0 so it never triggers.
+ */
+export const SCREENPRINT_PALETTES: readonly ScreenprintPalette[] = [
+  { name: 'Ruri / Ki', inks: ['#0f2350', '#e03c28', '#3aa6a0', '#f3d96b'], cuts: [0.22, 0.48, 0.74] },
+  { name: 'Tokiwa / Sora', inks: ['#11332a', '#d95b43', '#f2b84b', '#a8d4de'], cuts: [0.22, 0.48, 0.66] },
+  { name: 'Beni / Seiji', inks: ['#1e2438', '#e03e52', '#b8d8be', '#b8d8be'], cuts: [0.26, 0.58, 1.1] },
+  { name: 'Ai / Sakura', inks: ['#172b5e', '#2c7da0', '#e66a3c', '#f4c7c3'], cuts: [0.22, 0.48, 0.7] },
+  { name: 'Sumi / Kaki', inks: ['#1c1917', '#df5726', '#ede5d2', '#ede5d2'], cuts: [0.26, 0.58, 1.1] },
+  { name: 'Tetsu / Matcha', inks: ['#152a2b', '#8f2d3b', '#d9a441', '#cfe09b'], cuts: [0.22, 0.48, 0.72] },
 ]
 
 /** Grain cells across the layer's long side, whatever the raster size. */
@@ -66,6 +84,10 @@ export function risoInks(index: number): InkPair {
 
 export function duotonePalette(index: number): DuotonePalette {
   return DUOTONE_PALETTES[paletteIndex(index, DUOTONE_PALETTES.length)]!
+}
+
+export function screenprintPalette(index: number): ScreenprintPalette {
+  return SCREENPRINT_PALETTES[paletteIndex(index, SCREENPRINT_PALETTES.length)]!
 }
 
 // --- Shared CPU helpers (mirrors of the GLSL prelude below) ---
@@ -421,6 +443,162 @@ export function scanLinesImageData(image: ImageBuffer, spacing: number, darkness
   }
 }
 
+// Round relative sample positions once, before adding pixel coordinates. For example,
+// 162 - 0.500004 rounds to 161.5 in float32, moving the plate by a pixel in WebGL.
+function screenprintTaps(longSide: number, offset: number) {
+  const shift = clamp01((Number.isFinite(offset) ? offset : 0) / 100) * 0.015 * longSide
+  const step = 0.0018 * longSide
+  const axis = (delta: number) => [Math.round(delta - step), Math.round(delta), Math.round(delta + step)]
+  return {
+    base: axis(0),
+    x1: axis(-0.82 * shift),
+    y1: axis(-0.57 * shift),
+    x2: axis(0.58 * shift),
+    y2: axis(0.42 * shift),
+  }
+}
+
+export function screenprintImageData(
+  image: ImageBuffer,
+  palette: number,
+  contrast: number,
+  balance: number,
+  offset: number,
+  grain: number,
+) {
+  const { width, height } = image
+  const source = { data: image.data.slice(), width, height }
+  const src = source.data
+  const pal = screenprintPalette(palette)
+  const ink0 = hexToRgb(pal.inks[0])
+  const ink1 = hexToRgb(pal.inks[1])
+  const ink2 = hexToRgb(pal.inks[2])
+  const ink3 = hexToRgb(pal.inks[3])
+  const [c0, c1, c2] = pal.cuts
+  const hasPlate2 = c2 <= 1.0
+  const gain = 1 + clamp01((Number.isFinite(contrast) ? contrast : 24) / 100) * 2
+  const bias = Math.max(-1, Math.min(1, (Number.isFinite(balance) ? balance : 4) / 100)) * 0.45
+  const g = clamp01((Number.isFinite(grain) ? grain : 0) / 100)
+  const longSide = Math.max(width, height, 1)
+  const stepPx = 0.0018 * longSide
+  const taps = screenprintTaps(longSide, offset)
+  const stepEdge = 0.014
+
+  let lumBuf: Float32Array | null = null
+  let alphaBuf: Float32Array | null = null
+  if (stepPx >= 0.35) {
+    const count = width * height
+    lumBuf = new Float32Array(count)
+    alphaBuf = new Float32Array(count)
+    for (let i = 0; i < count; i += 1) {
+      const p = i * 4
+      alphaBuf[i] = (src[p + 3] ?? 0) / 255
+      lumBuf[i] = luma((src[p] ?? 0) / 255, (src[p + 1] ?? 0) / 255, (src[p + 2] ?? 0) / 255)
+    }
+  }
+
+  // The unshifted stock supplies the original alpha. Off-canvas plates contribute
+  // no ink, even when the destination happens to be opaque.
+  const samplePlate = (x: number, y: number, dx: number[], dy: number[]): [number, number] => {
+    const centerIdx = texelIndex(source, x + dx[1]!, y + dy[1]!, true)
+    const centerA = centerIdx >= 0 ? (src[centerIdx + 3] ?? 0) / 255 : 0
+    if (centerIdx < 0 || centerA <= 0) return [1, 0]
+
+    let lum = luma(
+      (src[centerIdx] ?? 0) / 255,
+      (src[centerIdx + 1] ?? 0) / 255,
+      (src[centerIdx + 2] ?? 0) / 255,
+    )
+    if (lumBuf && alphaBuf) {
+      let num = 0
+      let den = 0
+      for (let oy = -1; oy <= 1; oy += 1) {
+        const wy = oy === 0 ? 2 : 1
+        const cy = y + dy[oy + 1]!
+        if (cy < 0 || cy >= height) continue
+        const rowOff = cy * width
+        for (let ox = -1; ox <= 1; ox += 1) {
+          const cx = x + dx[ox + 1]!
+          if (cx < 0 || cx >= width) continue
+          const slot = rowOff + cx
+          const ta = alphaBuf[slot]!
+          if (ta > 0) {
+            const wx = ox === 0 ? 2 : 1
+            const wa = wx * wy * ta
+            num += wa * lumBuf[slot]!
+            den += wa
+          }
+        }
+      }
+      if (den > 0.0001) lum = num / den
+    }
+    return [lum, centerA]
+  }
+
+  const plateTone = (lum: number, u: number, v: number, salt: number) => {
+    let t = clamp01((lum - 0.5 + bias) * gain + 0.5)
+    if (g > 0) {
+      const edgeNoise =
+        valueNoise(u * 260 + salt * 19.3, v * 260 + salt * 41.7) -
+        0.5 +
+        0.4 * (hash12(Math.floor(u * GRAIN_CELLS) + salt * 53, Math.floor(v * GRAIN_CELLS) + salt * 17) - 0.5)
+      t = clamp01(t + edgeNoise * g * 0.14)
+    }
+    return t
+  }
+
+  for (let y = 0; y < height; y += 1) {
+    const v = (y + 0.5) / longSide
+    for (let x = 0; x < width; x += 1) {
+      const origIndex = (y * width + x) * 4
+      const u = (x + 0.5) / longSide
+      const base = samplePlate(x, y, taps.base, taps.base)
+      const [lum0, a0] = base
+      const [lum1, a1] = offset > 0 ? samplePlate(x, y, taps.x1, taps.y1) : base
+      const [lum2, a2] = hasPlate2 && offset > 0 ? samplePlate(x, y, taps.x2, taps.y2) : base
+
+      const cov0 = a0 > 0 ? a0 * (1 - smoothstep(c0 - stepEdge, c0 + stepEdge, plateTone(lum0, u, v, 0))) : 0
+      const cov1 = a1 > 0 ? a1 * (1 - smoothstep(c1 - stepEdge, c1 + stepEdge, plateTone(lum1, u, v, 1))) : 0
+      const cov2 =
+        hasPlate2 && a2 > 0 ? a2 * (1 - smoothstep(c2 - stepEdge, c2 + stepEdge, plateTone(lum2, u, v, 2))) : 0
+
+      const outA = Math.max(a0, cov0, cov1, cov2)
+      if (outA <= 0) {
+        image.data[origIndex] = 0
+        image.data[origIndex + 1] = 0
+        image.data[origIndex + 2] = 0
+        image.data[origIndex + 3] = 0
+        continue
+      }
+
+      let rem = outA
+      const w0 = Math.min(rem, cov0)
+      rem -= w0
+      const w1 = Math.min(rem, cov1)
+      rem -= w1
+      const w2 = Math.min(rem, cov2)
+      const w3 = rem - w2
+
+      let r = (ink0[0] * w0 + ink1[0] * w1 + ink2[0] * w2 + ink3[0] * w3) / outA
+      let gr = (ink0[1] * w0 + ink1[1] * w1 + ink2[1] * w2 + ink3[1] * w3) / outA
+      let b = (ink0[2] * w0 + ink1[2] * w1 + ink2[2] * w2 + ink3[2] * w3) / outA
+
+      if (g > 0) {
+        const paperTooth =
+          (hash12(Math.floor(u * GRAIN_CELLS) + 37, Math.floor(v * GRAIN_CELLS) + 91) - 0.5) * 0.09 * g
+        r = clamp01(r + paperTooth)
+        gr = clamp01(gr + paperTooth)
+        b = clamp01(b + paperTooth)
+      }
+
+      image.data[origIndex] = r * 255
+      image.data[origIndex + 1] = gr * 255
+      image.data[origIndex + 2] = b * 255
+      image.data[origIndex + 3] = outA * 255
+    }
+  }
+}
+
 // --- WebGL ---
 
 const PRELUDE = `
@@ -628,6 +806,96 @@ const SCAN_LINES_SOURCE = `${PRELUDE}
   }
 `
 
+const SCREENPRINT_SOURCE = `${PRELUDE}
+  uniform vec3 uInk0;
+  uniform vec3 uInk1;
+  uniform vec3 uInk2;
+  uniform vec3 uInk3;
+  uniform vec3 uCuts;
+  uniform float uContrast;
+  uniform float uBalance;
+  uniform vec3 uBase;
+  uniform vec3 uX1;
+  uniform vec3 uY1;
+  uniform vec3 uX2;
+  uniform vec3 uY2;
+  uniform float uGrain;
+
+  vec2 samplePlate(vec2 p, vec3 dx, vec3 dy, float stepPx) {
+    vec4 center = texelOrClear(p + vec2(dx.y, dy.y));
+    if (center.a <= 0.0) return vec2(1.0, 0.0);
+    float lum = luma(center.rgb);
+    if (stepPx >= 0.35) {
+      float num = 0.0;
+      float den = 0.0;
+      for (int oy = -1; oy <= 1; oy++) {
+        float wy = oy == 0 ? 2.0 : 1.0;
+        for (int ox = -1; ox <= 1; ox++) {
+          float wx = ox == 0 ? 2.0 : 1.0;
+          vec4 tap = texelOrClear(p + vec2(dx[ox + 1], dy[oy + 1]));
+          float wa = wx * wy * tap.a;
+          num += wa * luma(tap.rgb);
+          den += wa;
+        }
+      }
+      if (den > 0.0001) lum = num / den;
+    }
+    return vec2(lum, center.a);
+  }
+
+  float plateTone(float lum, vec2 uv, float salt) {
+    float gain = 1.0 + uContrast * 2.0;
+    float t = clamp((lum - 0.5 + uBalance) * gain + 0.5, 0.0, 1.0);
+    if (uGrain > 0.0) {
+      float edgeNoise = (valueNoise(uv * 260.0 + vec2(salt * 19.3, salt * 41.7)) - 0.5)
+        + 0.4 * (hash12(floor(uv * ${GRAIN_CELLS.toFixed(1)}) + vec2(salt * 53.0, salt * 17.0)) - 0.5);
+      t = clamp(t + edgeNoise * uGrain * 0.14, 0.0, 1.0);
+    }
+    return t;
+  }
+
+  void main() {
+    vec2 p = pixelCoord();
+    vec2 size = texSize();
+    float longSide = max(max(size.x, size.y), 1.0);
+    float stepPx = 0.0018 * longSide;
+    bool hasPlate2 = uCuts.z <= 1.0;
+    vec2 uv = (p + 0.5) / longSide;
+
+    vec2 p0 = samplePlate(p, uBase, uBase, stepPx);
+    vec2 p1 = (uX1 == uBase && uY1 == uBase) ? p0 : samplePlate(p, uX1, uY1, stepPx);
+    vec2 p2 = (hasPlate2 && (uX2 != uBase || uY2 != uBase)) ? samplePlate(p, uX2, uY2, stepPx) : p0;
+
+    float e = 0.014;
+    float cov0 = p0.y > 0.0 ? p0.y * (1.0 - smoothstep(uCuts.x - e, uCuts.x + e, plateTone(p0.x, uv, 0.0))) : 0.0;
+    float cov1 = p1.y > 0.0 ? p1.y * (1.0 - smoothstep(uCuts.y - e, uCuts.y + e, plateTone(p1.x, uv, 1.0))) : 0.0;
+    float cov2 = (hasPlate2 && p2.y > 0.0)
+      ? p2.y * (1.0 - smoothstep(uCuts.z - e, uCuts.z + e, plateTone(p2.x, uv, 2.0)))
+      : 0.0;
+
+    float outA = max(p0.y, max(cov0, max(cov1, cov2)));
+    if (outA <= 0.0) {
+      gl_FragColor = vec4(0.0);
+      return;
+    }
+
+    float rem = outA;
+    float w0 = min(rem, cov0);
+    rem -= w0;
+    float w1 = min(rem, cov1);
+    rem -= w1;
+    float w2 = min(rem, cov2);
+    float w3 = rem - w2;
+
+    vec3 ink = (uInk0 * w0 + uInk1 * w1 + uInk2 * w2 + uInk3 * w3) / outA;
+    if (uGrain > 0.0) {
+      float paperTooth = (hash12(floor(uv * ${GRAIN_CELLS.toFixed(1)}) + vec2(37.0, 91.0)) - 0.5) * 0.09 * uGrain;
+      ink = clamp(ink + paperTooth, 0.0, 1.0);
+    }
+    gl_FragColor = vec4(ink, outA);
+  }
+`
+
 // --- Fabric filter classes ---
 
 type HalftoneDotsProps = { cell: number; angle: number; contrast: number }
@@ -794,9 +1062,86 @@ export class ScanLines extends filters.BaseFilter<'ScanLines', ScanLinesProps> {
   }
 }
 
+type ScreenprintProps = {
+  palette: number
+  contrast: number
+  balance: number
+  offset: number
+  grain: number
+}
+
+export class Screenprint extends filters.BaseFilter<'Screenprint', ScreenprintProps> {
+  declare palette: number
+  declare contrast: number
+  declare balance: number
+  declare offset: number
+  declare grain: number
+
+  static type = 'Screenprint'
+  static defaults: ScreenprintProps = {
+    palette: 0,
+    contrast: 24,
+    balance: 4,
+    offset: 0,
+    grain: 25,
+  }
+  static uniformLocations = [
+    'uInk0',
+    'uInk1',
+    'uInk2',
+    'uInk3',
+    'uCuts',
+    'uContrast',
+    'uBalance',
+    'uBase',
+    'uX1',
+    'uY1',
+    'uX2',
+    'uY2',
+    'uGrain',
+  ]
+
+  getFragmentSource() {
+    return SCREENPRINT_SOURCE
+  }
+
+  applyTo2d({ imageData }: { imageData: ImageData }) {
+    screenprintImageData(imageData, this.palette, this.contrast, this.balance, this.offset, this.grain)
+  }
+
+  private longSide = 1
+
+  applyToWebGL(options: Parameters<filters.BaseFilter<string>['applyToWebGL']>[0]) {
+    this.longSide = Math.max(options.sourceWidth, options.sourceHeight, 1)
+    super.applyToWebGL(options)
+  }
+
+  sendUniformData(gl: WebGLRenderingContext, uniformLocations: WebGLUniformMap) {
+    const pal = screenprintPalette(this.palette)
+    gl.uniform3fv(uniformLocations.uInk0, hexToRgb(pal.inks[0]))
+    gl.uniform3fv(uniformLocations.uInk1, hexToRgb(pal.inks[1]))
+    gl.uniform3fv(uniformLocations.uInk2, hexToRgb(pal.inks[2]))
+    gl.uniform3fv(uniformLocations.uInk3, hexToRgb(pal.inks[3]))
+    gl.uniform3f(uniformLocations.uCuts, pal.cuts[0], pal.cuts[1], pal.cuts[2])
+    gl.uniform1f(uniformLocations.uContrast, clamp01((Number.isFinite(this.contrast) ? this.contrast : 24) / 100))
+    gl.uniform1f(
+      uniformLocations.uBalance,
+      Math.max(-1, Math.min(1, (Number.isFinite(this.balance) ? this.balance : 4) / 100)) * 0.45,
+    )
+    const taps = screenprintTaps(this.longSide, this.offset)
+    gl.uniform3fv(uniformLocations.uBase, taps.base)
+    gl.uniform3fv(uniformLocations.uX1, taps.x1)
+    gl.uniform3fv(uniformLocations.uY1, taps.y1)
+    gl.uniform3fv(uniformLocations.uX2, taps.x2)
+    gl.uniform3fv(uniformLocations.uY2, taps.y2)
+    gl.uniform1f(uniformLocations.uGrain, clamp01((Number.isFinite(this.grain) ? this.grain : 0) / 100))
+  }
+}
+
 classRegistry.setClass(HalftoneDots)
 classRegistry.setClass(Risograph)
 classRegistry.setClass(Duotone)
 classRegistry.setClass(BayerDither)
 classRegistry.setClass(RgbSplit)
 classRegistry.setClass(ScanLines)
+classRegistry.setClass(Screenprint)

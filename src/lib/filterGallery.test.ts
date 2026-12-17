@@ -12,7 +12,7 @@ import {
 } from './filterGallery'
 import { PIXEL_PARAMS } from './filterPreview'
 import { FX_KINDS } from './pixelFilters'
-import { DUOTONE_PALETTES, RISO_INKS } from './printFilters'
+import { DUOTONE_PALETTES, RISO_INKS, SCREENPRINT_PALETTES } from './printFilters'
 
 const PRINT_PROCESS_PRESETS = [
   'halftone-dots',
@@ -21,6 +21,10 @@ const PRINT_PROCESS_PRESETS = [
   'riso-black-red',
   'dither',
   'dither-chunky',
+  'screenprint',
+  'screenprint-overprint',
+  'screenprint-poster',
+  'screenprint-proof',
   'duotone-navy',
   'duotone-red',
   'rgb-split',
@@ -156,6 +160,7 @@ describe('filterGallery', () => {
     }
     // Palettes, angles, normalized column counts and percentages are not pixel sizes.
     expect(PIXEL_PARAMS.duotone).toBeUndefined()
+    expect(PIXEL_PARAMS.screenprint).toBeUndefined()
     expect(PIXEL_PARAMS.threshold).toBeUndefined()
     expect(PIXEL_PARAMS.subdivision).toBeUndefined()
   })
@@ -169,7 +174,58 @@ describe('filterGallery', () => {
     const palette = paramDefsForFx('duotone').find((def) => def.key === 'palette')!
     expect(palette.max).toBe(DUOTONE_PALETTES.length - 1)
     expect(formatFilterParam(palette, 1)).toBe('Navy / Cream')
+    const screenprintPal = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
+    expect(screenprintPal.max).toBe(SCREENPRINT_PALETTES.length - 1)
+    expect(formatFilterParam(screenprintPal, 1)).toBe('Tokiwa / Sora')
     expect(new Set(RISO_INKS.map((pair) => pair.name)).size).toBe(RISO_INKS.length)
     expect(new Set(DUOTONE_PALETTES.map((pair) => pair.name)).size).toBe(DUOTONE_PALETTES.length)
+    expect(new Set(SCREENPRINT_PALETTES.map((pair) => pair.name)).size).toBe(SCREENPRINT_PALETTES.length)
+  })
+
+  it('exposes ink swatches on discrete palette params without repeating 3-ink ground colours', () => {
+    for (const preset of FILTER_PRESETS) {
+      for (const param of preset.paramDefs) {
+        if (param.swatches === undefined) continue
+        expect(param.swatches.length, `${preset.id}.${param.key}`).toBe(param.max - param.min + 1)
+        expect(param.swatches.length, `${preset.id}.${param.key}`).toBe(param.labels?.length)
+        for (const swatch of param.swatches) {
+          expect(swatch.length, `${preset.id}.${param.key}`).toBeGreaterThanOrEqual(2)
+          for (const ink of swatch) {
+            expect(ink, `${preset.id}.${param.key}`).toMatch(/^#[0-9a-f]{6}$/i)
+          }
+        }
+      }
+    }
+
+    const risoInks = paramDefsForFx('risograph').find((def) => def.key === 'inks')!
+    expect(risoInks.swatches).toEqual(RISO_INKS.map((pair) => [pair.shadow, pair.accent]))
+    expect(risoInks.swatches).toHaveLength(5)
+    for (const swatch of risoInks.swatches!) {
+      expect(swatch).toHaveLength(2)
+    }
+
+    const duotonePalette = paramDefsForFx('duotone').find((def) => def.key === 'palette')!
+    expect(duotonePalette.swatches).toEqual(DUOTONE_PALETTES.map((palette) => [palette.shadow, palette.highlight]))
+    expect(duotonePalette.swatches).toHaveLength(5)
+    for (const swatch of duotonePalette.swatches!) {
+      expect(swatch).toHaveLength(2)
+    }
+
+    const screenprintPalette = paramDefsForFx('screenprint').find((def) => def.key === 'palette')!
+    expect(screenprintPalette.swatches).toHaveLength(6)
+    expect(screenprintPalette.labels?.[2]).toBe('Beni / Seiji')
+    expect(screenprintPalette.labels?.[4]).toBe('Sumi / Kaki')
+    for (const index of [0, 1, 3, 5]) {
+      expect(screenprintPalette.swatches?.[index]).toHaveLength(4)
+      expect(screenprintPalette.swatches?.[index]).toEqual(SCREENPRINT_PALETTES[index]!.inks)
+    }
+    for (const index of [2, 4]) {
+      expect(screenprintPalette.swatches?.[index]).toHaveLength(3)
+      expect(screenprintPalette.swatches?.[index]).toEqual(SCREENPRINT_PALETTES[index]!.inks.slice(0, 3))
+      expect(new Set(screenprintPalette.swatches?.[index]).size).toBe(3)
+    }
+
+    const screenprintOffset = paramDefsForFx('screenprint').find((def) => def.key === 'offset')!
+    expect(screenprintOffset.swatches).toBeUndefined()
   })
 })
